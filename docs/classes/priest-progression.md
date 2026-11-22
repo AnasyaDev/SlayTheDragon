@@ -194,9 +194,10 @@ tempo (coût, Retain, Innate, pioche), à l'Atonement (durée, effets conditionn
 
 Épiques : leur texte tient en une clause (deux lignes au plus, harnais UEL, désormais vérifié à chaque palier
 écrit) ; une deuxième clause (« Start of combat: +1 Insanity. », « It can't be interrupted. ») passait à quatre
-lignes, d'où des paliers chiffrés. Mot de règle Life Tap : « Free as stated. Others cost
-mana while it lasts, then N HP per mana, +1 per Shadow card before. » (le nombre de cartes gratuites est sur la
-carte). Depuis le 19/11/2026 (`docs/equilibrage.md`, « Épiques : mesure une par une ») : Divine Star +2 et Contagion
+lignes, d'où des paliers chiffrés. Shadow Covenant (22/11/2026) : `Shadow: 1st free, then Life Tap 1.` (paliers :
+`Shadow: 2 free, then Life Tap 1.`, 3, 4 ; « each turn » ne tient pas dans les deux lignes) ; mot de règle Life
+Tap : « A Shadow card you can't afford costs HP: N HP per mana, +1 per Shadow card played this turn. » (le nombre
+de cartes gratuites est sur la carte). Depuis le 19/11/2026 (`docs/equilibrage.md`, « Épiques : mesure une par une ») : Divine Star +2 et Contagion
 +2 dès la base, la première carte Shadow du tour gratuite dès la base, les autres en mana tant qu'il suffit (avant :
 toujours en PV) ; Prayer of Mending, Misery et Echo of Light épargnent les dormeurs (Asleep). Inner Focus : mot Empower lu « +N % » à tous les
 paliers (plus « doubled »).

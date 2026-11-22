@@ -220,6 +220,9 @@ Sept builds :
 
 À-côté (mot de règle) : `Life Tap: Pay 2 HP per mana instead of mana, +2 per Shadow card played before this turn.` ; amélioré : `Life Tap: The first one each turn is free. Others pay 2 HP per mana, +2 per Shadow card before.`
 
+Texte actuel (22/11/2026, réglages du 19/11) : `Shadow: 1st free, then Life Tap 1.` (paliers : `2 free`, `3 free`,
+`4 free`) ; à-côté : `Life Tap: A Shadow card you can't afford costs HP: 1 HP per mana, +1 per Shadow card played this turn.`
+
 - **Règle.** Une carte Shadow dont le coût en mana (tous modificateurs compris) vaut N ≥ 1 coûte 0 mana et
   « Pay 2N HP. » à la place, + 2 PV par carte Shadow déjà jouée dans le tour (toutes les cartes Shadow coûtent
   1 : 2, 4, 6… PV). Amélioré : la première carte Shadow jouée dans le tour ne coûte ni mana ni PV (la suivante
