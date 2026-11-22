@@ -35,7 +35,7 @@ BR.BROKEN_BOW = 2         -- Broken Bow : dégâts en moins par coup des cartes 
 ---------------------------------------------------------------------------
 
 S.fire_shield = { name = "Fire Shield",
-  text = "Each hit of your Attack cards or Traps on it: you lose X." }
+  text = "Each hit of your Attack cards or Traps on it deals X damage to you." }
 S.cracked = { name = "Cracked Plating", debuff = true, flag = true, text = "Takes 25% more damage." }
 S.essence_of_red = { name = "Essence of the Red", flag = true, text = "+2 mana each turn." }
 S.burning_adrenaline = { name = "Burning Adrenaline", debuff = true, duration = true,

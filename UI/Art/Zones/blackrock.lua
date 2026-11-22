@@ -82,7 +82,7 @@ Art.statuses.wild_polymorph = I("Spell_Nature_Polymorph")
 Art.statuses.called_out = I("Spell_Nature_EarthBind")
 Art.statuses.broken_bow = I("INV_Weapon_Bow_05")
 
-Art.statusShort.fire_shield = "each hit of your Attacks on it: you lose N."
+Art.statusShort.fire_shield = "each hit of your Attacks on it deals N to you."
 Art.statusShort.cracked = "takes 25% more damage."
 Art.statusShort.essence_of_red = "+2 mana each turn."
 Art.statusShort.burning_adrenaline = "Attacks deal 50% more, then lose 15 HP."

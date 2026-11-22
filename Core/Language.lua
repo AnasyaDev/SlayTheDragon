@@ -265,7 +265,7 @@ end
 ---------------------------------------------------------------------------
 
 L.resource("insanity", { name = "Insanity", text = "resource gained by Shadow cards." })
-L.resource("rage", { name = "Rage", text = "+1 per Attack played and per hit taken, up to 5." })
+L.resource("rage", { name = "Rage", text = "+1 per Attack played and per HP loss, up to 5." })
 L.resource("combo", { name = "Combo", plural = "Combo", text = "gained by openers, spent by finishers, up to 5." })
 L.resource("arcane", { name = "Charge", plural = "Charges", text = "+1 damage to Attacks per charge, up to 4." })
 L.resource("shards", { name = "Soul Shard", plural = "Soul Shards", text = "gained from kills and drains, up to 5." })
@@ -302,7 +302,7 @@ L.keyword("payHp", { name = "Pay N HP", pattern = "^Pay %d+ HP%.$", text = "cost
 -- Frenzy. »), pendant de « Pet attacks. » ; base 1 (fiche, § 1.4) : la classe redéclare le mot si sa
 -- base change. Aussi déclencheur des épiques (« Bear strikes: … »).
 L.keyword("bearStrike", { name = "Bear strikes", pattern = "Bear strikes",
-  text = "hits the last target for 1 + Frenzy, then +1." })
+  text = "hits the target for 1 + Frenzy, +1 Frenzy." })
 L.trigger("Bear strikes")
 
 -- Libellés de déclencheur des Pouvoirs (« When hit: … ») : pas des conditions, pas d'explication.
