@@ -302,7 +302,7 @@ L.keyword("payHp", { name = "Pay N HP", pattern = "^Pay %d+ HP%.$", text = "cost
 -- Frenzy. »), pendant de « Pet attacks. » ; base 1 (fiche, § 1.4) : la classe redéclare le mot si sa
 -- base change. Aussi déclencheur des épiques (« Bear strikes: … »).
 L.keyword("bearStrike", { name = "Bear strikes", pattern = "Bear strikes",
-  text = "hits the target for 1 + Frenzy, +1 Frenzy." })
+  text = "hits for 1 + Frenzy, then +1 Frenzy." })
 L.trigger("Bear strikes")
 
 -- Libellés de déclencheur des Pouvoirs (« When hit: … ») : pas des conditions, pas d'explication.

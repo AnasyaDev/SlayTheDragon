@@ -4607,7 +4607,7 @@ do
     want(line("zzf_bite", "Surge: spends all Combo for the effect."), "Surge en Combo" .. gloss("zzf_bite"))
     want(line("zzf_frenzied", "Spend 2: pays 2 Frenzy for the bonus, if available.")
       and line("zzf_frenzied", "Enters Bear (Frenzy). End of turn: Bear strikes."), "Spend en Frenzy" .. gloss("zzf_frenzied"))
-    want(line("zzf_maul", "Bear strikes: hits the target for 1 + Frenzy, +1 Frenzy."), "Bear strikes" .. gloss("zzf_maul"))
+    want(line("zzf_maul", "Bear strikes: hits for 1 + Frenzy, then +1 Frenzy."), "Bear strikes" .. gloss("zzf_maul"))
     want(line("zzf_wrath", "Charge: +1 to each Attack hit per Charge, up to 5.")
       and not gloss("zzf_wrath"):find("up to 4", 1, true), "Charges du Druid, pas du Mage" .. gloss("zzf_wrath"))
     want(line("zzf_rejuv", "Enters Tree of Life. End of turn: gain 2 Absorb."), "Tree of Life" .. gloss("zzf_rejuv"))
