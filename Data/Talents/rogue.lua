@@ -112,7 +112,7 @@ local nodes = {
           end,
         } },
       { id = "combat", name = "Combat", icon = "ability_parry",
-        text = ("Each Parry: +%d Combo."):format(RT.combatCombo),
+        text = ("Each hit stopped by Parry: +%d Combo."):format(RT.combatCombo),
         hooks = {
           onParry = function(c, src)
             if not c.result then Combat.gainRes(c, RT.combatCombo, "talent") end

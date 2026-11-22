@@ -562,7 +562,7 @@ relic("mindtap_talisman", {
 -- Crochet applySelf : état posé sur le héros (Renew, Holy Nova…), toutes sources.
 relic("benediction", {
   level = 3, name = "Benediction", rarity = "uncommon",
-  text = "Each Regen gained: +1.",
+  text = "Each Regen gained is 1 higher.",
   hooks = {
     applySelf = function(c, src, v, id)
       if id == "regen" then return v + 1 end
@@ -573,7 +573,7 @@ relic("benediction", {
 
 relic("robes_of_prophecy", {
   level = 5, name = "Robes of Prophecy", rarity = "uncommon",
-  text = "Atonement: each Absorb gain +2.",
+  text = "While under Atonement, each Absorb gain is 2 higher.",
   hooks = {
     block = function(c, src, v)
       if (c.player.st.atonement or 0) > 0 then return v + 2 end

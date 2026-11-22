@@ -52,8 +52,8 @@ local nodes = {
   -- (c.cls.taxed, compteur de classe du tour ; un changement gratuit de plus à chaque tour valait +3,6 dans l'arbre
   -- au palier 60 %, +7,5 seul au palier 40 %)
   { id = "natural_shapeshifter", row = 1, ranks = 2, name = "Natural Shapeshifter", icon = "spell_nature_wispsplode",
-    text = { ("The shift tax costs at most %d mana."):format(DT.taxMax),
-      ("The shift tax costs at most %d mana, and entering the first form each combat is free of it."):format(
+    text = { ("Form changes cost at most %d mana next turn."):format(DT.taxMax),
+      ("Form changes cost at most %d mana next turn, and entering the first form each combat is free."):format(
         DT.taxMax) },
     const = { TAX_MAX = function(v) return min(v, DT.taxMax) end },
     hooks = {
@@ -125,7 +125,7 @@ local nodes = {
 
   -- Rangée 4 (16 points) ----------------------------------------------------------------------------------------
   { id = "master_shapeshifter", row = 4, ranks = 1, name = "Master Shapeshifter", icon = "inv_misc_idol_02",
-    text = { ("%s each turn %s free of the shift tax."):format(
+    text = { ("%s each turn %s free."):format(
         DT.masterFree == 1 and "One more form change" or (DT.masterFree .. " more form changes"),
         DT.masterFree == 1 and "is" or "are") },
     const = { TAX_FREE = function(v) return v + DT.masterFree end } },
