@@ -11483,7 +11483,7 @@ do
   check("infobulles (à-côté des mots de règle) : Riposte, Gouge (boss : Demoralized 2), Flourish",
     all:find(("Riposte: Deal %d damage to the last target, +%d per earlier Riposte this turn."):format(RD(1), RD(2) - RD(1)), 1, true)
     and all:find("Gouge: Apply Stunned 1", 1, true) and all:find("Can't be Stunned: Demoralized 2", 1, true)
-    and all:find("Flourish: +2 damage per other card name played this turn", 1, true), all)
+    and all:find("Flourish: +2 damage per different card name played this turn besides its own.", 1, true), all)
 
   -- 2. combat avec Deflection : l'épique en jeu dès la première main, ligne des ripostes du tour
   clickOption("class:rogue")

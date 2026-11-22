@@ -74,7 +74,7 @@ do
   end
   local function base(id, k) return Cards[id][k] end
   L.rule("image", { name = "Image",
-    text = "Their first hit strikes a random enemy again for N% of its damage, rounded down." })
+    text = "A Cast card's first hit also strikes a random enemy for N% of its damage, rounded down." })
   L.rule("burn", { name = "Burn", text = "Apply DoT N to the attacker, once per attack, even if absorbed." })
   local function bolt(m) return "Deal N to the last target and apply Demoralized " .. m .. " until the end of the turn." end
   L.rule("waterbolt", { name = "Waterbolt", text = bolt(base("water_elemental", "epicM")),
@@ -84,9 +84,11 @@ do
     upText = "Cast cards on a Frozen enemy resolve at once, +N damage. Its Stunned and Demoralized then end." })
   -- Améliorée (paliers 1 à 3 : Conserve 6 / 9 / 12, bonus 2 / 3 / 4) : le bonus vaut le tiers de N, ce que dit
   -- le texte amélioré (un seul texte pour les trois paliers, Core/Language.lua).
-  local function carry(b) return "Up to N unspent mana carries over to the next turn, +" .. b .. " if any." end
+  local function carry(b)
+    return "Up to N unspent mana carries over to the next turn. If at least 1 does, gain " .. b .. " more."
+  end
   L.rule("conserve", { name = "Conserve", text = carry(base("arcane_meditation", "epicBonus")),
-    upText = "Up to N unspent mana carries over to the next turn, plus a third of N if any." })
+    upText = carry("a third of N") })
   L.rule("pyroclasm", { name = "Pyroclasm", text = "An enemy dying with DoT gives that DoT, +N, to each other enemy." })
   L.rule("multistrike", { name = "Multistrike",
     text = "Spend N Charge, if available, to make the card resolve twice." })

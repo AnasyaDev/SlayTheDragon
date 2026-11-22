@@ -54,15 +54,13 @@ do
   local function launch(n) return "The Trap triggers at once on a target, then the pet attacks it" .. TIMES[n] .. "." end
   L.rule("launch", { name = "Launch", text = launch(E.launcher[1]),
     upText = "The Trap triggers at once on a target, then the pet attacks it N times." })
-  local function stampede(less)
-    return "Pet attacks also hit every other enemy" .. (less > 0 and (", for " .. less .. " less") or "")
-      .. ", unless one sleeps."
+  local function stampede(less, more)
+    return "Pet attacks also hit every other enemy" .. (less > 0 and (", for " .. less .. " less") or ", in full")
+      .. ", unless one sleeps" .. (more and ", and give N more Frenzy." or ".")
   end
-  L.rule("stampede", { name = "Stampede", text = stampede(E.cleaveLess[1]),
-    upText = stampede(E.cleaveLess[2]) .. " Each one gives N more Frenzy." })
+  L.rule("stampede", { name = "Stampede", text = stampede(E.cleaveLess[1]), upText = stampede(E.cleaveLess[2], true) })
   -- paliers 2 et 3 des épiques (15/11/2026) : Beast Cleave (Trample), Call of the Wild (Hunt), Black Arrow (Prey)
-  L.rule("trample", { name = "Trample",
-    text = "Pet attacks also hit every other enemy, in full, unless one sleeps. Each one gives N more Frenzy." })
+  L.rule("trample", { name = "Trample", text = stampede(0, true) })
 
 
   L.rule("hunt", { name = "Hunt", text = "Gain N Frenzy, then the pet attacks." })

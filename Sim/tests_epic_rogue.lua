@@ -118,14 +118,14 @@ test("sept épiques : une par zone, rareté epic, Voleur, texte « Epic. » en t
     else assert(not t("subterfuge"):find("Combo%.")) end
     assert((t("subterfuge"):find("Surge of 1+ Combo grants Stealth", 1, true) ~= nil) == (E.subterfugeSurge[k] == true))
     assert(card("danse_macabre"):find("Flourish " .. E.danse_macabre[k] .. ".", 1, true))
-    assert(t("danse_macabre"):find("%+" .. E.danse_macabre[k] .. " damage per other card name"))
-    if E.danseFree[k] > 1 then assert(t("danse_macabre"):find("after the first " .. E.danseFree[k], 1, true)) end
+    assert(t("danse_macabre"):find("%+" .. E.danse_macabre[k] .. " damage per different card name played this turn besides its own"))
+    if E.danseFree[k] > 1 then assert(t("danse_macabre"):find("The first " .. E.danseFree[k] .. " don't count.", 1, true)) end
     assert((t("danse_macabre"):find("up to", 1, true) ~= nil) == (E.danseCap[k] > 0))
     local pct = math.floor(E.doomblade[k] * 100 + 0.5)
     assert(card("doomblade"):find("Surge Attacks: Bleed " .. pct .. "%", 1, true), card("doomblade"))
     assert(t("doomblade"):find("applies " .. pct .. "% of it as DoT", 1, true), t("doomblade"))
     assert(card("atrophic_poison"):find("DoT " .. E.atrophic_poison[k] .. "+: Atrophy", 1, true))
-    assert(t("atrophic_poison"):find("with at least that much DoT count as Demoralized", 1, true))
+    assert(t("atrophic_poison"):find("whose DoT reaches the card's threshold count as Demoralized", 1, true))
     assert((t("atrophic_poison"):find("Sundered", 1, true) ~= nil) == (k >= 2))
   end
 end)

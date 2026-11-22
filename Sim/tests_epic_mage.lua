@@ -349,13 +349,13 @@ test("Arcane Meditation : le mana non dépensé (N au plus) s'ajoute au tour sui
   local b, bu = AB(), AB(true)
   assert(k >= 3 and ku > k and b > 0 and bu > b)
   for _, up in ipairs({ false, true }) do
-    -- carte (« Conserve N ») et à-côté de son mot de règle (« … +B if any »)
+    -- carte (« Conserve N ») et à-côté de son mot de règle (« … If at least 1 does, gain B more. »)
     local d = Card.defById("arcane_meditation", up)
     local t = d.text
     for _, r in ipairs(ns.Language.ruleWords(d)) do t = t .. "\n" .. ns.Language.ruleText(r.kw, r.n, up) end
-    -- améliorée (paliers 1 à 3) : « plus a third of N » (bonus = N / 3, tests des paliers plus bas)
-    assert(t:find("Conserve " .. (up and ku or k), 1, true) and (up and t:find("plus a third of " .. ku .. " if any", 1, true)
-      or not up and t:find("+" .. b .. " if any", 1, true)), "nombres dans le texte")
+    -- améliorée (paliers 1 à 3) : « gain a third of N more » (bonus = N / 3, tests des paliers plus bas)
+    assert(t:find("Conserve " .. (up and ku or k), 1, true) and (up and t:find("If at least 1 does, gain a third of " .. ku
+      .. " more.", 1, true) or not up and t:find("If at least 1 does, gain " .. b .. " more.", 1, true)), "nombres dans le texte")
     if up then eq(bu * 3, ku, "bonus = tiers de N") end
   end
   local c = setup({ "frostbolt" }, { epic = "arcane_meditation" })

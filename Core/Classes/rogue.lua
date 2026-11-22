@@ -422,7 +422,7 @@ do
 
   -- seuil écrit sur la carte (« DoT 5+: », 4 et 3 aux paliers 2 et 3), pas dans l'à-côté
   t1, t2 = both(function(i)
-    return "Enemies with at least that much DoT count as Demoralized" .. (i == 2 and " and Sundered." or ".")
+    return "Enemies whose DoT reaches the card's threshold count as Demoralized" .. (i == 2 and " and Sundered." or ".")
   end)
   L.rule("atrophy", { name = "Atrophy", text = t1, upText = t2 })
   t1, t2 = both(function(i)
@@ -441,9 +441,9 @@ do
     text = "Apply Stunned 1 ⌛ to the target if it lives. Can't be Stunned: Demoralized 2 ⌛ instead." })
   t1, t2 = both(function(i)
     local free = E.danseFree[i]
-    return "+N damage per other card name played this turn"
-      .. (free == 1 and ", after the first" or free > 1 and (", after the first " .. free) or "")
-      .. (E.danseCap[i] > 0 and (", up to +" .. E.danseCap[i] .. ".") or ".")
+    return "+N damage per different card name played this turn besides its own"
+      .. (E.danseCap[i] > 0 and (", up to +" .. E.danseCap[i]) or "") .. "."
+      .. (free == 1 and " The first one doesn't count." or free > 1 and (" The first " .. free .. " don't count.") or "")
   end)
   L.rule("flourish", { name = "Flourish", text = t1, upText = t2 })
 end

@@ -264,7 +264,7 @@ function Art.druidEpicLine(c, want)
     return "No Regen: no reserve gained", nil, true
   elseif id == "owlkin_frenzy" then
     if form == "moonkin" then
-      return "Each enemy attack that costs HP: " .. num("+" .. E.moonfury[k]) .. " reserve"
+      return "Each enemy attack that hurts you: " .. num("+" .. E.moonfury[k]) .. " Charges"
         .. (E.barkskin[k] > 0 and (", end of turn " .. num(E.barkskin[k]) .. " Absorb") or ""), "+" .. E.moonfury[k]
     end
     return "Not in Moonkin: hits give nothing", nil, true

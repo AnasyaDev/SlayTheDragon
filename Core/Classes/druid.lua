@@ -293,24 +293,24 @@ do
   L.rule("lunar", { name = "Lunar", text = "With at least N in the reserve, Moonkin Cast cards resolve at once." })
   L.rule("solar", { name = "Solar",
     text = "With at least N in the reserve, Moonkin Cast cards resolve at once and deal " .. E.solar[3] .. " more." })
-  L.rule("predator", { name = "Predator", text = "The Surge counts the whole reserve, then N stays in it." })
-  L.rule("apex", { name = "Apex",
-    text = "The Surge counts the whole reserve, then N stays in it. The first Surge each turn draws " .. E.apex[3] .. "." })
+  L.rule("predator", { name = "Predator", text = "A Surge counts the whole reserve, then up to N of it comes back." })
+  L.rule("apex", { name = "Apex", text = "A Surge counts the whole reserve, then up to N of it comes back. "
+    .. "The first Surge each turn draws " .. E.apex[3] .. "." })
   L.rule("bloom", { name = "Bloom", text = "The reserve gains N each time Regen heals, even at full HP.",
     upText = "Each combat starts with Regen " .. E.bloomStart[2] .. ". The reserve gains N each time Regen heals." })
   L.rule("overgrowth", { name = "Overgrowth",
     text = "Each combat starts with Regen " .. E.bloomStart[4] .. ". The reserve gains N each time Regen heals." })
   L.rule("moonfury", { name = "Moonfury",
-    text = "In Moonkin, each enemy attack that costs HP gives N reserve. End of turn in Moonkin: gain "
+    text = "In Moonkin, each enemy attack that hurts you gives N Charges. End of turn in Moonkin: gain "
       .. E.barkskin[1] .. " Absorb." })
   L.rule("barkskin", { name = "Barkskin",
-    text = "In Moonkin, each enemy attack that costs HP gives N reserve. End of turn in Moonkin: gain "
+    text = "In Moonkin, each enemy attack that hurts you gives N Charges. End of turn in Moonkin: gain "
       .. E.barkskin[3] .. " Absorb." })
   L.rule("kinship", { name = "Kinship",
     text = "Cat, Bear and Moonkin each keep their own reserve, up to " .. E.kinship[1] .. ", and start each combat at N." })
   L.rule("kindred", { name = "Kindred",
-    text = "Cat, Bear and Moonkin each keep their own reserve, up to " .. E.kinship[1]
-      .. ". All reserves start each combat at N." })
+    text = "Cat, Bear, Moonkin and no form each keep their own reserve, up to " .. E.kinship[1]
+      .. ", and start each combat at N." })
 
 end
 

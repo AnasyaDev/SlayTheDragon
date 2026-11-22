@@ -611,7 +611,7 @@ test("paliers : sept épiques et neuf variantes à +2 / +3 ; textes en deux lign
   eq(Card.defById("black_arrow", 3).text, "Epic.\nEnemy DoT ticks: Prey 2.")
   eq(Card.defById("lone_wolf", 3).text, "Epic.\nAttack hits: Ferocity 6.")
   local tr = Lg.ruleWords(Card.defById("beast_cleave", 2))[1]
-  eq(tr.key, "trample"); eq(Lg.ruleText(tr.kw, tr.n, true), "Pet attacks also hit every other enemy, in full, unless one sleeps. Each one gives 1 more Frenzy.")
+  eq(tr.key, "trample"); eq(Lg.ruleText(tr.kw, tr.n, true), "Pet attacks also hit every other enemy, in full, unless one sleeps, and give 1 more Frenzy.")
   local launch = Lg.ruleWords(Card.defById("trap_launcher", 3))[1]
   eq(Lg.ruleText(launch.kw, launch.n, true), "The Trap triggers at once on a target, then the pet attacks it 3 times.")
 end)
