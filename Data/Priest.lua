@@ -395,12 +395,12 @@ card("spirit_of_redemption", {
   level = 1, name = "Spirit of Redemption", cost = 1, type = "power", school = "holy", rarity = "rare", path = "holy",
   power = true, effects = {},
   hooks = spiritHooks(0),
-  text = "Power.\nLast Breath: stay at 1 HP, Regen 6, free turn.",
+  text = "Power.\nLast Breath: stay at 1 HP, Regen 6, cards cost 0 next turn.",
   up = { cost = 0,
-    text = "Power.\nLast Breath: stay at 1 HP, Regen 6, free turn." },
-  up2 = { innate = true, text = "Power.\nLast Breath: stay at 1 HP, Regen 6, free turn.\nInnate." },
+    text = "Power.\nLast Breath: stay at 1 HP, Regen 6, cards cost 0 next turn." },
+  up2 = { innate = true, text = "Power.\nLast Breath: stay at 1 HP, Regen 6, cards cost 0 next turn.\nInnate." },
   up3 = { hooks = spiritHooks(2),
-    text = "Power.\nLast Breath: stay at 1 HP, Regen 6, free turn, draw 2.\nInnate." },
+    text = "Power.\nLast Breath: stay at 1 HP, Regen 6, cards cost 0 next turn, draw 2.\nInnate." },
 })
 
 card("renew", {
