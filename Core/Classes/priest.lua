@@ -92,8 +92,8 @@ L.rule("sanctify", { name = "Sanctify",
     .. Priest.ECHO_START .. ".",
   upText = "Deal the Regen heal +N to all awake enemies instead of healing. Each combat starts with Regen "
     .. Priest.ECHO_START .. "." })
-local LIFE_TAP = "Free as stated. Others cost mana while it lasts, then N HP per mana, +" .. Priest.COVENANT_STEP
-  .. " per Shadow card before."
+local LIFE_TAP = "A Shadow card you can't afford costs HP: N HP per mana, +" .. Priest.COVENANT_STEP
+  .. " per Shadow card played this turn."
 L.rule("lifeTap", { name = "Life Tap", text = LIFE_TAP, upText = LIFE_TAP })
 L.rule("reflect", { name = "Reflect",
   text = "Deal that part of the Absorb lost on the hit to the attacker, rounded down." })
