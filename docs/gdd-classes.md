@@ -220,6 +220,8 @@ Le Mage a les sorts les plus forts du jeu, mais ils sont en Cast : il doit survi
 
 Le Warlock paie ses meilleures cartes avec ses propres PV et les récupère en drainant ses ennemis. Sa barre de vie est une deuxième réserve de mana.
 
+> Conception remplacée le 12/12/2026 par `docs/classes/warlock.md` (carte permanente Siphon Life, Soul Shards gagnés en payant des PV) : la ressource et les cartes ci-dessous sont l'ancienne version.
+
 **Ressource : Soul Shards (0 à 5).** +1 à la mort d'un ennemi, +1 par carte de drain. Les grosses cartes en demandent par `Spend N`.
 
 **Mécanique propre : `Pay N HP`.** Un coût en PV, écrit en première ligne de la carte. Il ne peut pas tuer : la carte est injouable si elle ferait tomber à 0. Les cartes à coût en PV sont nettement plus fortes que leur coût en mana.
