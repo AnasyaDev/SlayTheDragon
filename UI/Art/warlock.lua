@@ -191,3 +191,73 @@ ns.ClassViews.warlock = {
     end
   end,
 }
+
+-- Cartes épiques (fiche § 5) : icônes, et note de l'épique sur son jeton des états du héros (W.noteEpics, comme
+-- les autres classes) : ligne de l'infobulle (ce qu'elle fait maintenant), compteur sur l'icône, vrai si sa règle
+-- est inactive (icône atténuée). Ne lit que le combat ; lue aussi par le harnais.
+Art.cards.soul_leech          = I("Ability_Warlock_ImprovedSoulLeech")
+Art.cards.pandemic            = I("Spell_Shadow_Contagion")
+Art.cards.demonic_empowerment = I("Ability_Warlock_DemonicEmpowerment")
+Art.cards.fire_and_brimstone  = I("Ability_Warlock_FireandBrimstone")
+Art.cards.dark_harvest        = I("Spell_Warlock_HarvestofLife")
+Art.cards.master_demonologist = I("Spell_Shadow_ShadowPact")
+Art.cards.dark_soul           = I("spell_Warlock_Soulburn")
+
+function Art.warlockEpicText(c, want)
+  local WL = ns.Warlock
+  if not (WL and WL.epic) or c.result then return nil end
+  local id, src = WL.epic(c, want)
+  if not id then return nil end
+  local d = ns.Card.def(src)
+  if id == "soul_leech" then
+    if (c.player.res or 0) <= 0 then return "No Soul Shard: no Siphon Life", nil, true end
+    local got, _, over = peek(c, WL.siphonPreview, c)
+    if not got then return nil end
+    local n = math.floor((got + over) * (d.epicPct or 0) / 100)
+    return ("Next Siphon Life: +%d Absorb"):format(n), tostring(n), n == 0
+  elseif id == "pandemic" then
+    local alive = #ns.Combat.aliveEnemies(c)
+    if alive < 2 then return "No other enemy to spread to", nil, true end
+    return ("Single-target DoT cards: DoT %d to each other enemy"):format(d.epicN), tostring(d.epicN)
+  elseif id == "demonic_empowerment" then
+    if not WL.demon(c) then return "No demon: lost Soul Shards do nothing", nil, true end
+    local cls = c.cls or {}
+    local used = cls.unleashRound == c.round and (cls.unleash or 0) or 0
+    local left = math.max(0, d.epicN - used)
+    if left == 0 then return "Demon actions used this turn", "0", true end
+    return ("Lost Soul Shards: the demon acts, %d left this turn"):format(left), tostring(left)
+  elseif id == "fire_and_brimstone" then
+    local n = 0
+    for i = 1, #c.enemies do
+      local e = c.enemies[i]
+      if not e.dead and (e.st.pain or 0) > 0 then n = n + 1 end
+    end
+    if n == 0 then return "No enemy with DoT", nil, true end
+    return ("Attacks raise DoT by %d"):format(d.epicN), "+" .. d.epicN
+  elseif id == "dark_harvest" then
+    if c.cls and c.cls.harvest == c.round then return "Harvest used this turn", nil, true end
+    local n = #WL.harvestTargets(c, d.epicN)
+    if n == 0 then return "No enemy with DoT", nil, true end
+    return ("Next Siphon Life: %d DoT %s at once"):format(n, n == 1 and "ticks" or "tick"), tostring(n)
+  elseif id == "master_demonologist" then
+    local n = WL.masteryAbsorb(c, src)
+    if n <= 0 then return "No demon: no Absorb", nil, true end
+    return ("End of turn: +%d Absorb"):format(n), "+" .. n
+  elseif id == "dark_soul" then
+    local cap = ns.Combat.resCap(c) or d.epicN
+    return ("Soul Shards up to %d"):format(cap), tostring(cap)
+  end
+  return nil
+end
+
+-- Jetons de la vue de classe (définie plus haut) : les épiques notent le leur ; des jetons déjà posés sont gardés
+-- (chaînage).
+do
+  local V = ns.ClassViews.warlock or {}
+  ns.ClassViews.warlock = V
+  local base = V.tokens
+  V.tokens = function(c, list)
+    if base then base(c, list) end
+    ns.Widgets.noteEpics(c, list, Art.warlockEpicText)
+  end
+end

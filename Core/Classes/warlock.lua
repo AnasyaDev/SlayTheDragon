@@ -342,3 +342,225 @@ end
 
 ns.Cards[Warlock.SPELL].text = Warlock.siphonText(nil)
 ns.ClassRules.warlock.spellText = function(c) return Warlock.siphonText(c) end
+
+---------------------------------------------------------------------------
+-- Cartes épiques (Data/Warlock.lua, fiche § 5)
+---------------------------------------------------------------------------
+-- Crochets deckHooks posés sur les fiches, src = l'épique en jeu (c.epic ou une de c.moreEpics : Card.def(src)
+-- donne les nombres du palier). Aucune ne donne de Soul Shard (§ 1.2). État dans c.cls (données simples) :
+--   unleashRound, unleash  actions du démon déjà faites ce round par Unleash (Demonic Empowerment) ;
+--   harvest                round de la Siphon Life qui a déjà fait tiquer (Dark Harvest) ;
+--   wlEpicFx               vrai pendant un DoT posé par une épique (Spread, Brimstone : sans bonus, pas un DoT de
+--                          carte pour Spread).
+-- Sur le ctx de la carte ou du sort (transitoire) : ctx.spread (Spread à faire à la fin de la carte), ctx.brim
+-- (ennemis déjà relevés par Brimstone pour cette carte), ctx.leech (soin de Siphon Life lu par Leech).
+do
+  local L = ns.Language
+  local Cards = ns.Cards
+  L.trigger("DoT applied") -- aussi déclaré par le Prêtre (Misery)
+  L.trigger("Lost Soul Shards")
+  L.trigger("Soul Shards")
+  L.rule("leech", { name = "Leech",
+    text = "Siphon Life also gains Absorb equal to N% of its heal, overheal included." })
+  L.rule("spread", { name = "Spread",
+    text = "A card that applies DoT to one enemy also applies DoT N to each other enemy." })
+  L.rule("unleash", { name = "Unleash",
+    text = "Each Soul Shard lost to the cap makes the demon act, once per turn at most.",
+    upText = "Each Soul Shard lost to the cap makes the demon act, N times per turn at most." })
+  L.rule("brimstone", { name = "Brimstone", text = "Each Attack that hits an enemy with DoT raises that DoT by N." })
+  L.rule("harvest", { name = "Harvest",
+    text = "The first Siphon Life each turn then makes the highest enemy DoT tick.",
+    upText = "The first Siphon Life each turn then makes the N highest enemy DoTs tick." })
+  L.rule("mastery", { name = "Mastery", text = "End of turn with a demon in play: gain N Absorb, +1 per Soul Shard." })
+  L.rule("soulburn", { name = "Soulburn", text = "Soul Shards go up to N instead of 5." })
+
+  local function num(src, k) return Card.def(src)[k] or 0 end
+  local function isSiphon(ctx) return ctx and ctx.spell and ctx.def and ctx.def.id == Warlock.SPELL end
+
+  -- DoT posé par une épique : tel quel (ni crochet « apply » ni bonus de Soul Shard, § 1.2 point 5).
+  local function epicDot(c, e, n)
+    if n <= 0 or e.dead or c.result then return end
+    local busy = c.cls.wlEpicFx
+    c.cls.wlEpicFx = true
+    Combat.applyStatus(c, e, "pain", n)
+    c.cls.wlEpicFx = busy
+  end
+
+  -- Carte à DoT sur une seule cible : un « Apply DoT » sans « to all » ; une carte qui en pose à tous : non.
+  local function singleDot(d)
+    local one = false
+    for _, e in ipairs(d and d.effects or {}) do
+      if e[1] == "apply" and e[2] == "pain" then
+        if e.all then return false end
+        if not e.self then one = true end
+      end
+    end
+    return one
+  end
+  Warlock.singleDot = singleDot
+
+  -- Soul Leech (Westfall) : soin de chaque Siphon Life (après réduction de soin, avant le plafond des PV : onHeal
+  -- donne rendu + perdu), puis epicPct % de ce soin en Absorb, arrondi bas.
+  Cards.soul_leech.deckHooks = {
+    onHeal = function(c, src, got, over)
+      local ctx = c.cardCtx
+      if isSiphon(ctx) then ctx.leech = (ctx.leech or 0) + (got or 0) + (over or 0) end
+    end,
+    onClassSpell = function(c, src, inst, ctx)
+      if c.result or not isSiphon(ctx) then return end
+      local n = floor((ctx.leech or 0) * num(src, "epicPct") / 100)
+      if n <= 0 then return end
+      log(c, { t = "epic", id = "soul_leech" })
+      stat(c, "warlock_leech_absorb", n)
+      Combat.gainBlock(c, c.player, n)
+    end,
+  }
+
+  -- Pandemic (Duskwood) : la carte en cours (ni copie, ni sort de classe) pose du DoT sur sa cible, et c'est une
+  -- carte à cible unique : à la fin de la carte, DoT epicN sur chaque autre ennemi vivant, une fois par carte.
+  Cards.pandemic.deckHooks = {
+    onStatusApplied = function(c, src, unit, id, n)
+      local ctx = c.cardCtx
+      if id ~= "pain" or (n or 0) <= 0 or not ctx or ctx.spell or ctx.copy or c.cls.wlEpicFx then return end
+      if unit == ctx.target and unit.side == "enemy" and singleDot(ctx.def) then ctx.spread = true end
+    end,
+    onCardPlayed = function(c, src, inst, ctx)
+      if c.result or not (ctx and ctx.spread) then return end
+      ctx.spread = nil
+      local n = num(src, "epicN")
+      local done = false
+      for i = 1, #c.enemies do
+        local e = c.enemies[i]
+        if e ~= ctx.target and not e.dead then
+          if not done then
+            done = true
+            log(c, { t = "epic", id = "pandemic", src = ctx.target and ctx.target.uid })
+          end
+          epicDot(c, e, n)
+          stat(c, "warlock_spread", n)
+          if c.result then return end
+        end
+      end
+    end,
+  }
+
+  -- Demonic Empowerment (Wetlands) : Soul Shards perdus au plafond pendant un paiement (onShardLost, seule source :
+  -- Warlock.payShards) : le démon agit une fois par Soul Shard, epicN fois par round au plus ; sans démon, rien
+  -- (le compte du round n'est pas entamé).
+  Cards.demonic_empowerment.deckHooks = {
+    onShardLost = function(c, src, lost)
+      if c.result or (lost or 0) <= 0 or not Warlock.demon(c) then return end
+      local cls = c.cls
+      local used = cls.unleashRound == c.round and (cls.unleash or 0) or 0
+      local k = min(lost, num(src, "epicN") - used)
+      if k <= 0 then return end
+      cls.unleashRound, cls.unleash = c.round, used + k
+      log(c, { t = "epic", id = "demonic_empowerment" })
+      stat(c, "warlock_unleash", k)
+      Warlock.demonActs(c, k)
+    end,
+  }
+
+  -- Fire and Brimstone (Stranglethorn Vale) : chaque carte Attack qui touche un ennemi porteur de DoT (lu après le
+  -- coup) monte ce DoT de epicN, une fois par carte et par ennemi (Rain of Fire : chaque ennemi touché).
+  Cards.fire_and_brimstone.deckHooks = {
+    onAttackHit = function(c, src, t, ctx)
+      if c.result or not t or t.dead or t.side ~= "enemy" or (t.st.pain or 0) <= 0 then return end
+      if not (ctx and ctx.def and ctx.def.type == "attack") then return end
+      local seen = ctx.brim or {}
+      ctx.brim = seen
+      if seen[t.uid] then return end
+      seen[t.uid] = true
+      local n = num(src, "epicN")
+      log(c, { t = "epic", id = "fire_and_brimstone", dst = t.uid })
+      stat(c, "warlock_brimstone", n)
+      epicDot(c, t, n)
+    end,
+  }
+
+  -- Dark Harvest (Swamp of Sorrows) : après la première Siphon Life du round (le soin a lu le DoT avant), le DoT des
+  -- epicN ennemis vivants au DoT le plus haut (égalité : le plus à gauche) tique tout de suite (Combat.tickDot :
+  -- doublé puis moitié sous Malefic). Cibles choisies avant les tics.
+  function Warlock.harvestTargets(c, n)
+    local list = {}
+    for i = 1, #c.enemies do
+      local e = c.enemies[i]
+      if not e.dead and (e.st.pain or 0) > 0 then list[#list + 1] = { e = e, i = i } end
+    end
+    table.sort(list, function(a, b)
+      if a.e.st.pain ~= b.e.st.pain then return a.e.st.pain > b.e.st.pain end
+      return a.i < b.i
+    end)
+    local out = {}
+    for i = 1, min(n, #list) do out[i] = list[i].e end
+    return out
+  end
+
+  Cards.dark_harvest.deckHooks = {
+    onClassSpell = function(c, src, inst, ctx)
+      if c.result or not isSiphon(ctx) then return end
+      local cls = c.cls
+      if cls.harvest == c.round then return end
+      cls.harvest = c.round
+      local list = Warlock.harvestTargets(c, num(src, "epicN"))
+      if #list > 0 then log(c, { t = "epic", id = "dark_harvest" }) end
+      for i = 1, #list do
+        if c.result then return end
+        if not list[i].dead then
+          stat(c, "warlock_harvest_ticks")
+          Combat.tickDot(c, list[i])
+        end
+      end
+    end,
+  }
+
+  -- Master Demonologist (Burning Steppes) : fin du tour avec un démon en jeu (après son action) : epicN Absorb, +1
+  -- par Soul Shard détenu.
+  function Warlock.masteryAbsorb(c, src)
+    if not Warlock.demon(c) then return 0 end
+    return num(src, "epicN") + Warlock.shards(c)
+  end
+
+  Cards.master_demonologist.deckHooks = {
+    onTurnEnd = function(c, src)
+      if c.result then return end
+      local n = Warlock.masteryAbsorb(c, src)
+      if n <= 0 then return end
+      stat(c, "warlock_mastery_absorb", n)
+      Combat.gainBlock(c, c.player, n)
+    end,
+  }
+
+  -- Dark Soul (Blackrock Mountain) : plafond des Soul Shards epicN au lieu de 5 (crochet resCap, épique en dernier :
+  -- Felcloth Bag et Demonic Knowledge restent +1 au-delà).
+  Cards.dark_soul.deckHooks = {
+    resCap = function(c, src, v)
+      local base = ns.Classes.warlock.resource.cap
+      return v + num(src, "epicN") - base
+    end,
+  }
+
+  -- Épique du Warlock en jeu (vue, bots) : id, source ; want = id cherché (plusieurs épiques par expédition).
+  function Warlock.epic(c, want)
+    local list = Combat.epicList(c)
+    for i = 1, #list do
+      local e = list[i]
+      local d = Card.def(e)
+      if d.epic and d.class == "warlock" and (not want or e.id == want) then return e.id, e end
+    end
+    return nil
+  end
+
+  -- Bots : compteurs du round des épiques dans la clé (Unleash, Harvest).
+  local R = ns.ClassRules.warlock
+  local baseKey = R.botKey
+  R.botKey = function(c)
+    local k = baseKey(c)
+    if c.epic then
+      local cls = c.cls
+      if cls.harvest == c.round then k = k .. ":h" end
+      if cls.unleashRound == c.round then k = k .. ":u" .. (cls.unleash or 0) end
+    end
+    return k
+  end
+end

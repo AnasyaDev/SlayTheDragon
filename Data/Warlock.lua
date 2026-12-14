@@ -517,3 +517,114 @@ ns.Classes.warlock = {
     remove = { demon_skin = 1, shadow_bolt = 1.5 },
   },
 }
+
+-- Cartes épiques (une par zone, fiche § 5 ; gabarit : docs/zones/cartes-de-zone.md) ---------------------------
+-- Règles en jeu dès le début du combat (c.epic ou c.moreEpics), ni piochées ni jouées ; cost = 0, jamais payé ni
+-- affiché. Les crochets (deckHooks) sont posés par Core/Classes/warlock.lua (section « Cartes épiques ») ; les
+-- nombres sont ici : epicN (epicPct pour Soul Leech), base puis paliers +1 à +3 (fiche § 5, colonne « N »).
+-- Texte : « Déclencheur: Mot N. » ; la règle complète est l'à-côté du mot (L.rule). Aucune ne donne de Soul Shard.
+local function epic(id, t, trigger, word, key, list, unit)
+  t.type, t.power, t.epic, t.rarity, t.effects, t.cost = "power", true, true, "epic", {}, 0
+  local function text(n) return "Epic.\n" .. trigger .. ": " .. word .. " " .. n .. (unit or "") .. "." end
+  t[key], t.text = list[1], text(list[1])
+  for i, k in ipairs({ "up", "up2", "up3" }) do t[k] = { [key] = list[i + 1], text = text(list[i + 1]) } end
+  card(id, t)
+end
+
+-- Westfall : chaque Siphon Life donne aussi epicPct % de son soin en Absorb, soin perdu au-delà des PV max compris.
+epic("soul_leech", { name = "Soul Leech", zone = "westfall", path = "destruction", school = "shadow" },
+  "Siphon Life", "Leech", "epicPct", { 50, 75, 100, 125 }, "%")
+
+-- Duskwood : une carte qui pose du DoT sur un seul ennemi en pose epicN (sans bonus de Soul Shard) sur chacun des
+-- autres, une fois par carte ; une carte « to all » ne déclenche rien.
+epic("pandemic", { name = "Pandemic", zone = "duskwood", path = "affliction", school = "shadow" },
+  "DoT applied", "Spread", "epicN", { 1, 2, 3, 4 })
+
+-- Wetlands : chaque Soul Shard perdu au plafond pendant un paiement fait agir le démon, epicN fois par tour au plus.
+epic("demonic_empowerment", { name = "Demonic Empowerment", zone = "wetlands", path = "demonology", school = "shadow" },
+  "Lost Soul Shards", "Unleash", "epicN", { 1, 2, 3, 4 })
+
+-- Stranglethorn Vale : chaque carte Attack qui touche un ennemi porteur de DoT monte ce DoT de epicN.
+epic("fire_and_brimstone", { name = "Fire and Brimstone", zone = "stranglethorn", path = "destruction", school = "fire" },
+  "Attacks", "Brimstone", "epicN", { 1, 2, 3, 4 })
+
+-- Swamp of Sorrows : la première Siphon Life du tour fait ensuite tiquer le DoT des epicN ennemis au DoT le plus haut.
+epic("dark_harvest", { name = "Dark Harvest", zone = "swamp", path = "affliction", school = "shadow" },
+  "Siphon Life", "Harvest", "epicN", { 1, 2, 3, 4 })
+
+-- Burning Steppes : fin du tour avec un démon en jeu : epicN Absorb, +1 par Soul Shard.
+epic("master_demonologist", { name = "Master Demonologist", zone = "steppes", path = "demonology", school = "shadow" },
+  "End of turn", "Mastery", "epicN", { 3, 4, 5, 6 })
+
+-- Blackrock Mountain : plafond des Soul Shards à epicN au lieu de 5 (Felcloth Bag, Demonic Knowledge : +1 au-delà).
+epic("dark_soul", { name = "Dark Soul", zone = "blackrock", path = "affliction", school = "shadow" },
+  "Soul Shards", "Soulburn", "epicN", { 7, 8, 9, 10 })
+
+-- Bots (classDef.bot.epic et bot.byEpic ; Sim/expedition.lua) : note d'une épique proposée (10 pour toutes, à
+-- remplacer par la mesure epic=<id>), EPIC_KEEP de plus pour celle du deck ; builds pilotés par l'épique (« Ce
+-- qu'elle fait construire », fiche § 5) : note de la classe + un petit bonus pour les cartes qu'elle sert.
+do
+  local EPIC_KEEP = 5
+  local EPIC_BOT = {
+    soul_leech = 10, pandemic = 10, demonic_empowerment = 10, fire_and_brimstone = 10, dark_harvest = 10,
+    master_demonologist = 10, dark_soul = 10,
+  }
+  local function lift(bonus)
+    return function(exp, id)
+      local b = bonus[id]
+      if b then return (ns.Classes.warlock.bot.rating[id] or 5) + b end
+    end
+  end
+  local REMOVE = { demon_skin = 1, shadow_bolt = 1.5 }
+  local bot = ns.Classes.warlock.bot
+  bot.byEpic = {
+    -- encaisser souvent : des paiements à DoT, Soul Link pour garder de quoi réencaisser
+    soul_leech = {
+      rating = lift({ immolate = 1, conflagrate = 1, unstable_affliction = 0.5, seed_of_corruption = 0.5,
+        soul_link = 1, life_tap = 0.5 }),
+      upgrade = { soul_leech = 4, corruption = 3 }, remove = REMOVE,
+    },
+    -- les DoT à cible unique deviennent des DoT à tous
+    pandemic = {
+      rating = lift({ unstable_affliction = 1.5, immolate = 1, curse_of_exhaustion = 1, agony = 0.5,
+        seed_of_corruption = -0.5, soul_swap = -1 }),
+      upgrade = { pandemic = 4, corruption = 3 }, remove = REMOVE,
+    },
+    -- rester au plafond avec un démon et payer encore
+    demonic_empowerment = {
+      rating = lift({ summon_imp = 1.5, summon_voidwalker = 1.5, summon_felguard = 1, life_tap = 1.5, dark_pact = 1,
+        hand_of_guldan = 0.5, soul_link = 0.5 }),
+      upgrade = { demonic_empowerment = 4, corruption = 2.5 }, remove = REMOVE,
+    },
+    -- un DoT unique que chaque coup grossit, puis Malefic
+    fire_and_brimstone = {
+      rating = lift({ incinerate = 1.5, conflagrate = 1, immolate = 1, chaos_bolt = 1, rain_of_fire = 0.5,
+        eradication = 0.5, haunt = 0.5 }),
+      upgrade = { fire_and_brimstone = 4, shadow_bolt = 3 }, remove = { demon_skin = 1 },
+    },
+    -- du DoT sur tous, lu par Siphon Life puis frappé tout de suite
+    dark_harvest = {
+      rating = lift({ seed_of_corruption = 1.5, unstable_affliction = 1, agony = 1, curse_of_exhaustion = 0.5,
+        soul_rot = 0.5, soul_swap = 0.5 }),
+      upgrade = { dark_harvest = 4, corruption = 3 }, remove = REMOVE,
+    },
+    -- un démon tôt et des Soul Shards gardés : l'Absorb de fin de tour
+    master_demonologist = {
+      rating = lift({ summon_imp = 1.5, summon_voidwalker = 1, summon_felguard = 1, summon_felhunter = 0.5,
+        life_tap = 1, soul_link = 0.5, demonbolt = 0.5 }),
+      upgrade = { master_demonologist = 4, corruption = 2.5 }, remove = REMOVE,
+    },
+    -- payer plus longtemps avant le plafond : plus de bonus de DoT, un Siphon Life plus haut
+    dark_soul = {
+      rating = lift({ seed_of_corruption = 1, unstable_affliction = 1, life_tap = 1, dark_pact = 0.5, soul_fire = 1,
+        demonbolt = 0.5 }),
+      upgrade = { dark_soul = 4, corruption = 3 }, remove = REMOVE,
+    },
+  }
+  bot.epic = function(exp, id)
+    local v = EPIC_BOT[id]
+    local i = v and exp and ns.Expedition.epicIndex(exp)
+    if i and exp.deck[i].id == id then v = v + EPIC_KEEP end
+    return v
+  end
+end
