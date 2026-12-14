@@ -959,6 +959,42 @@ the Wild : plafond 3 / 4 / 5 / 5 → 5 partout (celui de la classe) et chaque r�
 modérés (`lift` : note de la classe + un petit bonus, comme Owlkin Frenzy) ; les anciennes notes absolues (Starfire
 et Hurricane à 9) coûtaient 8 points dans les zones 4 à 7.
 
+### Épiques du Warlock (14/12/2026)
+
+Données et nombres dans `Data/Warlock.lua` (bloc « Cartes épiques » en fin de fichier : `epicN`, `epicPct` pour
+Soul Leech, base puis paliers +1 à +3 de la fiche § 5 ; notes des bots à 10, `bot.byEpic` en `lift` : note de la
+classe + un petit bonus) ; déclencheurs (« Lost Soul Shards », « Soul Shards » ; « Siphon Life », « DoT applied »,
+« Attacks » et « End of turn » existaient), mots de règle et `deckHooks` dans la section « Cartes épiques » de
+`Core/Classes/warlock.lua` (`ns.Warlock.epic(c, want)`, `harvestTargets`, `masteryAbsorb`, `botKey` enveloppé :
+compteurs du round d'Unleash et de Harvest) ; note du jeton (`Art.warlockEpicText(c, want)`, chaînée dans
+`ns.ClassViews.warlock.tokens`) et icônes dans `UI/Art/warlock.lua` ; tests `Sim/tests_epic_warlock.lua`, harnais
+UEWL et UEL (49 épiques). Aucun point du moteur touché ; aucune épique ne donne de Soul Shard.
+
+| Épique (zone) | Texte de base | Crochets | Remarques |
+|---|---|---|---|
+| Soul Leech (Westfall) | `Siphon Life: Leech 50%.` | `onHeal`, `onClassSpell` | soin lu par `onHeal` pendant le sort (rendu + perdu au-delà des PV max, après réduction de soin), N % en Absorb, arrondi bas |
+| Pandemic (Duskwood) | `DoT applied: Spread 1.` | `onStatusApplied`, `onCardPlayed` | DoT posé sur la cible d'une carte à « Apply DoT » sans « to all » (ni copie, ni sort) : à la fin de la carte, DoT N tel quel sur chaque autre ennemi vivant, une fois par carte (endormis compris) |
+| Demonic Empowerment (Wetlands) | `Lost Soul Shards: Unleash 1.` | `onShardLost` | `Warlock.payShards` seul émetteur (paiement) ; `Warlock.demonActs`, N par round au plus ; sans démon, le compte du round n'est pas entamé |
+| Fire and Brimstone (Stranglethorn Vale) | `Attacks: Brimstone 1.` | `onAttackHit` | DoT lu après le coup ; une fois par carte et par ennemi touché ; DoT posé tel quel (`c.cls.wlEpicFx` : pas un DoT de carte pour Spread) |
+| Dark Harvest (Swamp of Sorrows) | `Siphon Life: Harvest 1.` | `onClassSpell` | première Siphon Life du round (`c.cls.harvest`), même sans DoT ; cibles choisies avant les tics (DoT le plus haut, égalité à gauche), `Combat.tickDot` |
+| Master Demonologist (Burning Steppes) | `End of turn: Mastery 3.` | `onTurnEnd` | après l'action du démon (épique en dernier) ; N + Soul Shards détenus (sans le +1 des démons de Specialization) |
+| Dark Soul (Blackrock Mountain) | `Soul Shards: Soulburn 7.` | `resCap` | `v + N − 5` : Felcloth Bag et Demonic Knowledge restent +1 au-delà |
+
+**Mesure brute (14/12/2026, rien d'équilibré)** : `runs=200 bot=human seed=1 runner=expedition key=0 class=warlock
+tree=0 zones=7 level=7 epic=<id>` ; victoires (Nefarian battu), puis part des expéditions qui battent chaque zone
+(Westfall → Blackrock). Le Warlock sans épique s'arrête à Stranglethorn Vale (36 % de battue/atteinte).
+
+| epic= | Victoires | Westfall | Duskwood | Wetlands | Stranglethorn | Swamp | Steppes | Blackrock |
+|---|---|---|---|---|---|---|---|---|
+| none | 0,5 % | 95,5 | 91,0 | 82,5 | 30,0 | 7,0 | 1,5 | 0,5 |
+| soul_leech | 5,5 % | 98,0 | 96,0 | 93,5 | 56,5 | 22,5 | 13,5 | 5,5 |
+| pandemic | 2,5 % | 98,5 | 94,0 | 89,5 | 37,0 | 13,5 | 6,0 | 2,5 |
+| demonic_empowerment | 0,5 % | 97,5 | 92,5 | 82,5 | 29,5 | 6,0 | 3,5 | 0,5 |
+| fire_and_brimstone | 2,5 % | 99,0 | 97,5 | 92,5 | 39,5 | 13,5 | 5,5 | 2,5 |
+| dark_harvest | 5,5 % | 99,5 | 97,5 | 93,5 | 49,0 | 22,0 | 11,5 | 5,5 |
+| master_demonologist | 3,5 % | 99,0 | 97,0 | 94,5 | 44,0 | 15,0 | 8,5 | 3,5 |
+| dark_soul | 1,0 % | 98,0 | 95,0 | 88,5 | 32,5 | 8,0 | 3,5 | 1,0 |
+
 ## Sauvegarde
 
 
