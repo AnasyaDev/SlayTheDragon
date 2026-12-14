@@ -4,8 +4,9 @@ Fiche réécrite le 12/12/2026 d'après la conception décidée avec le joueur :
 Soul Shards venaient des morts et des drains et dont le soin passait par des cartes de drain, parce que le joueur a
 choisi un autre cœur (une carte permanente qui rend les PV payés selon le DoT posé, et des Soul Shards gagnés
 seulement en payant des PV). Révisée le 14/12/2026 après les réponses du joueur : état Malefic (accélération des
-DoT, § 1.4), Siphon Life rejouable dans le même tour, mot de règle du Priest renommé, Class Call de Nefarian. Classe
-non codée.
+DoT, § 1.4), Siphon Life rejouable dans le même tour, mot de règle du Priest renommé, Class Call de Nefarian ; puis,
+le même jour, les trois dernières questions (§ 13) : Soul Shards partagés gardés, Fel Hide épargne les tics de DoT,
+Felhunter sans Interrupt. Codage en cours.
 
 Règles communes (tour, Cast, Interrupt, Cooldown, Exhaust, Retain, Innate, Surge, Spend N, Last Breath, états
 communs) : `docs/gdd-classes.md` et `docs/classes.md`. Langage des cartes : `docs/interface.md`, « Langage des
@@ -172,7 +173,7 @@ Ré-empilement : les tours s'additionnent, comme les autres debuffs à durée.
 | Crochets `dotDecay` (talents, épiques d'autres classes) | ignorés sous Malefic : la moitié remplace la baisse |
 | Bonus de Soul Shards | rien ne change : il est fixé à la pose du DoT |
 | Siphon Life | lit la valeur du DoT, pas le tic doublé ; après un tic sous Malefic, elle lit la moitié |
-| Fel Hide (Infernals de Nefarian, § 5.1) | le tic doublé est réduit de moitié : il fait la valeur du DoT |
+| Fel Hide (Infernals de Nefarian, § 5.1) | aucun effet sur le tic : Fel Hide épargne les tics, le tic doublé fait 2 × DoT |
 | Immunité aux debuffs | aucune dans le jeu aujourd'hui ; un ennemi qui en aurait une ne porterait pas Malefic |
 
 **Où il apparaît.** Malefic est un pilier de la classe : la carte qui le pose est au deck de départ, chaque voie a
@@ -500,20 +501,19 @@ les dégâts. Le Warlock reçoit aujourd'hui le repli (Demoralized, `BR.CLASS_CA
    Veil, Shadow Flame, Tail Sweep, Class Call).
 2. **Infernal** : sbire (`minion` : il fuit à la mort de Nefarian), 16 PV, un move « Immolation » : 4 dégâts au
    joueur à chaque tour. Deux Infernals : 8 par tour, en plus de Nefarian.
-3. **Fel Hide** (état sans durée, sur l'Infernal) : `Takes half damage, DoT ticks included.` Tous les dégâts qu'il
-   subit sont divisés par deux, arrondis vers le bas : coups, coups à tous, tics de DoT. La valeur de son DoT, elle,
-   n'est pas touchée.
+3. **Fel Hide** (état sans durée, sur l'Infernal) : `Hits deal half damage to it. DoT ticks deal full damage.` Les
+   dégâts des coups qu'il subit sont divisés par deux, arrondis vers le bas : coups, coups à tous, démons. Les tics
+   de DoT (début de son tour, Conflagrate, Harvest) ne sont pas réduits (décision du joueur du 14/12/2026) : le DoT
+   est la réponse du Warlock aux Infernals.
 
 **Avec la boucle.**
 
 - Un Infernal porte du DoT comme un autre ennemi : Seed of Corruption ou Spread le couvrent, et Siphon Life lit ce
-  DoT en entier. Comme il meurt lentement (DoT 6 : 3 par tic), il reste plusieurs tours une source à encaisser :
-  c'est la contrepartie de ses 8 dégâts par tour.
-- Malefic double le tic, Fel Hide le divise : sous Malefic, un Infernal prend la valeur de son DoT, comme un ennemi
-  normal sans Malefic, et son DoT tombe quand même de moitié. Accélérer un Infernal ne sert qu'à le tuer, jamais à
-  gagner des dégâts.
-- Le plus court reste d'ignorer les Infernals et de tuer Nefarian (ils fuient) ; Affliction les garde en vie pour
-  les lire, Destruction les ignore.
+  DoT en entier. Ses tics font leurs dégâts entiers : DoT 6 le tue en trois tics (6 + 5 + 4 = 15, plus un coup), DoT
+  8 sous Malefic en un seul (16).
+- Les coups sont divisés par deux : Shadow Bolt lui fait 3, Rain of Fire 5. Le frapper est un mauvais usage du mana.
+- Affliction couvre les Infernals de DoT et les lit avec Siphon Life avant leur mort ; Destruction les ignore et tue
+  Nefarian (ils fuient), ou les finit par Conflagrate (un tic, donc non réduit).
 
 ## 6. Bibelots de classe (6)
 
@@ -603,7 +603,7 @@ Veteran's Arsenal 2, Unending Resolve 3 (24). Voie du bot : Affliction.
 | Copie de DoT | `Core/Effects.lua` | Soul Swap : `pain` de la cible posé sur les autres, sans passer par le bonus |
 | Infobulle propre au Warlock pour `Pay N HP`, texte de la ressource | `Core/Language.lua` l. 271 et 300 | « gained by paying HP: 1 per 3 HP, up to 5. » (le texte actuel parle des morts et des drains) |
 | Mot de règle du Priest renommé (**décidé**) | `Core/Classes/priest.lua` l. 97, `Data/Priest.lua` (texte de l'épique Shadow Covenant) | « Life Tap » → **Masochism** (décision du joueur du 14/12/2026, codé à part) : le harnais refuse un mot de règle qui porte le nom d'une carte, et Life Tap est une carte du Warlock |
-| Class Call du Warlock | `Core/ZoneRules/blackrock.lua` (`BR.CLASS_CALL.warlock`, action `class_call`), `Data/Zones/Blackrock.lua` (ennemi `infernal`) | l'action `class_call` ne pose aujourd'hui qu'un état : elle doit savoir appeler (`summon`, jusqu'à 2 en vie) ; état Fel Hide (`halfDamage`) lu dans `dealDamage` pour toutes les sources, tics compris |
+| Class Call du Warlock | `Core/ZoneRules/blackrock.lua` (`BR.CLASS_CALL.warlock`, action `class_call`), `Data/Zones/Blackrock.lua` (ennemi `infernal`) | l'action `class_call` ne pose aujourd'hui qu'un état : elle doit savoir appeler (`summon`, jusqu'à 2 en vie) ; état Fel Hide (`halfDamage`) lu dans `dealDamage` pour toutes les sources sauf les tics de DoT (`Combat.tickDot`) |
 | Données | `Data/Warlock.lua`, `ns.Classes.warlock` (`hp = 70`, `resource = { id = "shards", cap = 5, keep = false }`, `fixedCard`, `startRelic = "orb_of_soranruk"`), `Data/Talents/warlock.lua` | 34 cartes + Siphon Life, 6 bibelots, 7 épiques, arbre |
 | Tests | `Sim/tests_warlock.lua`, `Sim/tests_epic_warlock.lua`, `EXTRA` ou exception de grille pour Siphon Life dans `Sim/tests.lua` | dont : table des tics de Malefic (§ 1.4), Agony sous Malefic, Siphon Life rejouée, Soul Link sans réencaissement |
 
@@ -667,8 +667,8 @@ paiement à DoT, une défense, l'Interrupt, et Malefic (Grasp au départ, Soul R
 - **Demonology** : garder 3 à 5 Soul Shards tant que le démon est en jeu ; encaisser seulement aux conditions 1, 2
   et 4 ; avec Summon Felhunter, cibler (`lastTarget`) l'ennemi à finir, pas le boss au stock de DoT.
   **Destruction** : au plafond contre un boss, Soul Fire si les PV sont au-dessus de 60 %, Siphon Life sinon.
-- **Contre les Infernals** : ne pas les frapper (dégâts divisés par deux) ; les couvrir de DoT si la voie encaisse
-  (Affliction), sinon tuer Nefarian.
+- **Contre les Infernals** : ne pas les frapper (coups divisés par deux) ; les couvrir de DoT (tics entiers), sinon
+  tuer Nefarian.
 - **Statistiques à sortir** : PV payés, PV rendus par Siphon Life, PV rendus possibles (sans plafond des PV max),
   nombre de Siphon Life par tour, Soul Shards perdus au plafond, Soul Shards perdus en fin de combat, Soul Shards
   dépensés en Malefic, dégâts des tics sous Malefic.
@@ -694,18 +694,13 @@ paiement à DoT, une défense, l'Interrupt, et Malefic (Grasp au départ, Soul R
 - **Proximité avec le Priest Shadow et le Rogue** : les trois posent du DoT. Différence : le Warlock paie en PV,
   renforce son DoT par les Soul Shards, se soigne sur le DoT total et peut le brûler (Malefic).
 
-## 13. Questions ouvertes pour le joueur
+## 13. Décisions du joueur
 
-Tranchées le 14/12/2026 : Siphon Life jouable à PV pleins ; rejouable dans le même tour ; mot de règle du Priest
-renommé Masochism ; Class Call = Infernals (§ 5.1) ; Orb of Soran'ruk en bibelot de départ et 70 PV (pas de
-contre-ordre).
+Toutes tranchées le 14/12/2026 ; aucune question ouverte.
 
-1. Contre VanCleef qui annonce Mortal Strike, avec 4 Soul Shards : Malefic Grasp et Siphon Life se disputent les
-   mêmes Soul Shards, et faire les deux demande une carte payante entre les deux (§ 2.2 : 15 PV rendus au lieu de 23
-   pour éviter 27 de coups). Ce coût te convient, ou préfères-tu que Malefic Grasp se paie en PV et laisse les Soul
-   Shards à Siphon Life (au risque que « encaisser puis accélérer » se joue à chaque tour) ?
-2. Les Infernals de Nefarian prennent moitié des tics de DoT aussi : sous Malefic, ils prennent juste la valeur du
-   DoT. Veux-tu que Fel Hide épargne les tics (le DoT devient la réponse du Warlock, les coups non), ou qu'il touche
-   tout comme écrit ?
-3. Summon Felhunter n'interrompt plus : il pose Malefic sur ta dernière cible à chaque fin de tour, et Spell Lock
-   reste ta seule carte d'Interrupt. D'accord pour perdre le démon qui interrompt ?
+- Siphon Life jouable à PV pleins ; rejouable dans le même tour.
+- Mot de règle du Priest renommé Masochism.
+- Class Call = Infernals (§ 5.1) ; Fel Hide épargne les tics de DoT.
+- Orb of Soran'ruk en bibelot de départ et 70 PV.
+- Soul Shards partagés : Malefic Grasp reste une Surge et dispute les Soul Shards à Siphon Life (§ 1.7, § 2.2).
+- Summon Felhunter n'interrompt plus ; Spell Lock est la seule carte d'Interrupt.
