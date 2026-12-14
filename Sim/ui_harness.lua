@@ -7839,6 +7839,348 @@ do
   end
 end
 
+print("UWL Warlock : sort de classe (bouton rond, quatre états, un seul chiffre, infobulle), colonne C1, pastille 4/5, Malefic, goutte du coût en PV, DoT réel en main, autre classe inchangée")
+do
+  local e = freshRun(SEED, "combat")
+  H.settle()
+  local ns = H.ns
+  local W, Art, Card, Combat, Ctl = ns.Widgets, ns.Art, ns.Card, ns.Combat, ns.Controller
+  local R = dofile(root .. "/Sim/ui_render.lua")
+  R.H = H
+  local function vis(o)
+    while o do if not rawget(o, "_shown") then return false end o = rawget(o, "_parent") end
+    return true
+  end
+  local function plainLines(lines)
+    local out = {}
+    for _, l in ipairs(lines) do out[#out + 1] = H.plain(tostring(l)) end
+    return out
+  end
+  local v = V()
+  local c = e.combat
+  -- coordonnées du contenu (unités de la maquette) d'un cadre : centre et rectangle
+  local function content(o)
+    local pr, q = R.rect(v.parent), R.rect(o)
+    if not pr or not q then return nil end
+    local k = (pr[3] - pr[1]) / ns.UI.CONTENT_W
+    return { (q[1] - pr[1]) / k, (pr[4] - q[4]) / k, (q[3] - pr[1]) / k, (pr[4] - q[2]) / k }
+  end
+  local function center(o)
+    local q = content(o)
+    return q and (q[1] + q[3]) / 2, q and (q[2] + q[4]) / 2
+  end
+  local function near(o, x, y)
+    local cx, cy = center(o)
+    return cx and math.abs(cx - x) < 0.6 and math.abs(cy - y) < 0.6, ("(%.1f, %.1f)"):format(cx or -1, cy or -1)
+  end
+  -- colonne de gauche (mana, pastille, piles, sort), mesurée sur la classe du combat
+  local function column()
+    return {
+      mana = { center(v.mana) }, res = { center(v.resource) }, pips = { center(v.resPips) },
+      draw = { center(v.drawPile) }, discard = { center(v.discardPile) }, exhaust = { center(v.exhaustPile) },
+    }
+  end
+
+  -- 0. autre classe (Priest, combat d'origine) : aucun bouton, colonne d'avant au pixel près
+  v:Render(true)
+  H.advance(1)
+  local base = column()
+  local B = v.COLUMN.base
+  local okBase = math.abs(base.mana[1] - B.mana[1]) < 0.6 and math.abs(base.mana[2] - B.mana[2]) < 0.6
+    and math.abs(base.draw[1] - B.draw[1]) < 0.6 and math.abs(base.draw[2] - B.draw[2]) < 0.6
+    and math.abs(base.discard[1] - B.discard[1]) < 0.6 and math.abs(base.exhaust[1] - B.exhaust[1]) < 0.6
+    and math.abs(base.res[1] - (B.mana[1] + 46)) < 0.6 and math.abs(base.res[2] - (B.mana[2] - 30)) < 0.6
+  check("autre classe (Priest) : aucun bouton de sort, mana (76, 466), pastille (122, 436), piles (45/95/145, 554)",
+    c.spell == nil and not vis(v.spellBtn) and okBase and Ctl.spellInfo() == nil,
+    ("mana %.1f,%.1f draw %.1f,%.1f res %.1f,%.1f"):format(base.mana[1], base.mana[2], base.draw[1], base.draw[2], base.res[1], base.res[2]))
+  snap("warlock-autre-classe", true)
+
+  -- combat du Priest converti en combat du Warlock (classe, état de classe, sort de classe, main du départ)
+  e.class, c.class = "warlock", "warlock"
+  c.cls, c.hk = {}, nil
+  ns.ClassRules.warlock.init(c, c.cls)
+  c.spell = Card.new("siphon_life", false, 9300)
+  c.player.maxHp, c.player.hp, c.player.res, c.player.mana = 70, 43, 4, 3
+  c.player.st = {}
+  local HAND5 = { "corruption", "malefic_grasp", "shadow_bolt", "demon_skin", "demon_skin" }
+  local function setHand(ids)
+    c.hand = {}
+    for i, id in ipairs(ids) do c.hand[i] = Card.new(id, false, 9310 + i) end
+  end
+  setHand(HAND5)
+  c.exhaust = { Card.new("shadow_bolt", false, 9330) }
+  -- premier ennemi : DoT 15 sous Malefic 1, assez de PV pour survivre au tic doublé ; les autres sans DoT
+  local en = {}
+  for _, x in ipairs(c.enemies) do if not x.dead then en[#en + 1] = x end end
+  local e1 = en[1]
+  e1.maxHp, e1.hp = 98, 71
+  e1.st = { pain = 15, malefic = 1 }
+  for i = 2, #en do en[i].st = {} end
+  v:Render(true)
+  H.advance(1)
+
+  -- 1. disposition C1 : orbe (52, 466), pastille (98, 436), bouton (145, 466), piles (30/80/130, 568)
+  local S = v.COLUMN.spell
+  local col = column()
+  local okC1, why = true, {}
+  local function at(name, o, x, y)
+    local ok, got = near(o, x, y)
+    if not ok then okC1 = false why[#why + 1] = name .. " " .. got end
+  end
+  at("mana", v.mana, S.mana[1], S.mana[2])
+  at("pastille", v.resource, 98, 436)
+  at("crans", v.resPips, S.mana[1], S.mana[2])
+  at("bouton", v.spellBtn, 145, 466)
+  at("pioche", v.drawPile, 30, 568)
+  at("défausse", v.discardPile, 80, 568)
+  at("épuisées", v.exhaustPile, 130, 568)
+  local bq = content(v.spellBtn)
+  check("Warlock : bouton du sort visible (70 × 70), colonne C1 (mana, pastille, crans, bouton, piles)",
+    vis(v.spellBtn) and bq and math.abs(bq[3] - bq[1] - 70) < 0.6 and okC1, table.concat(why, ", "))
+  -- les crans suivent l'orbe : premier cran à PIP_R de son centre
+  local p1 = v.resPips.list[1]
+  check("crans recentrés sur l'orbe déplacée", math.abs(math.sqrt((p1.x - 52) ^ 2 + (p1.y - 466) ^ 2) - 49) < 0.6,
+    ("%.1f, %.1f"):format(p1.x, p1.y))
+
+  -- 2. aucun chevauchement : disques (orbe, pastille, bouton, crans), chiffre sous le bouton, piles et libellés
+  local function circle(o) local q = content(o) return { (q[1] + q[3]) / 2, (q[2] + q[4]) / 2, (q[3] - q[1]) / 2 } end
+  local function hitC(a, b) return math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2) < a[3] + b[3] - 0.5 end
+  local function hitR(a, b) return a[1] < b[3] - 0.5 and b[1] < a[3] - 0.5 and a[2] < b[4] - 0.5 and b[2] < a[4] - 0.5 end
+  local disks = { mana = circle(v.mana), pastille = circle(v.resource), bouton = circle(v.spellBtn) }
+  for i = 1, 5 do disks["cran" .. i] = { v.resPips.list[i].x, v.resPips.list[i].y, 6 } end
+  local over = {}
+  local names = {}
+  for k in pairs(disks) do names[#names + 1] = k end
+  table.sort(names)
+  for i = 1, #names do
+    for j = i + 1, #names do
+      local a, b = names[i], names[j]
+      local pip = a:find("cran") and b:find("cran")
+      local onMana = (a == "mana" and b:find("cran")) or (b == "mana" and a:find("cran"))
+      local manaRes = (a == "mana" and b == "pastille") or (a == "pastille" and b == "mana") -- posée sur l'anneau, comme avant
+      if not pip and not onMana and not manaRes and hitC(disks[a], disks[b]) then over[#over + 1] = a .. "/" .. b end
+    end
+  end
+  local rects = {
+    valeur = content(v.spellBtn.value), libelleMana = content(v.mana.label),
+    pioche = content(v.drawPile), defausse = content(v.discardPile), epuisees = content(v.exhaustPile),
+    lPioche = content(v.drawPile.label), lDefausse = content(v.discardPile.label), lEpuisees = content(v.exhaustPile.label),
+    coutSort = content(v.spellBtn.gemRing),
+  }
+  local rn = {}
+  for k in pairs(rects) do rn[#rn + 1] = k end
+  table.sort(rn)
+  for i = 1, #rn do
+    for j = i + 1, #rn do
+      local a, b = rn[i], rn[j]
+      local own = (a == "pioche" and b == "lPioche") or (a == "defausse" and b == "lDefausse") or (a == "epuisees" and b == "lEpuisees")
+      if not own and rects[a] and rects[b] and hitR(rects[a], rects[b]) then over[#over + 1] = a .. "/" .. b end
+    end
+  end
+  -- rien ne sort de la fenêtre (contenu 0..1034 × 0..614)
+  for k, q in pairs(rects) do
+    if q[1] < 0 or q[2] < 0 or q[3] > ns.UI.CONTENT_W or q[4] > ns.UI.CONTENT_H then over[#over + 1] = k .. " hors du contenu" end
+  end
+  check("colonne C1 : aucun chevauchement (orbe, pastille, bouton, crans, chiffre, libellés, piles), rien hors du contenu",
+    #over == 0, table.concat(over, ", "))
+
+  -- 3. bouton lançable : halo, icône et anneau en couleur, coût bleu « 1 », UN seul chiffre « +15 » vert
+  local b = v.spellBtn
+  local function texts(f)
+    local out = {}
+    for _, o in ipairs(H.objects) do
+      if rawget(o, "_kind") == "FontString" and rawget(o, "_parent") == f and vis(o) and tostring(o._text or "") ~= "" then
+        out[#out + 1] = H.plain(tostring(o._text))
+      end
+    end
+    table.sort(out)
+    return out
+  end
+  local function colorIs(fs, col)
+    local tc = fs._calls.SetTextColor or {}
+    return math.abs((tc[1] or -1) - col[1]) < 1e-6 and math.abs((tc[2] or -1) - col[2]) < 1e-6
+  end
+  local function stateOf()
+    return { glow = vis(b.glow), grey = (b.icon._calls.SetDesaturated or {})[1] == true,
+      ringGrey = (b.ring._calls.SetDesaturated or {})[1] == true, value = b.value._text, cost = b.cost._text,
+      green = colorIs(b.value, ns.Art.C.healGreen), red = colorIs(b.cost, ns.Art.C.badText), texts = texts(b),
+      tip = plainLines(H.hover(b)) }
+  end
+  local function long(lines)
+    for _, l in ipairs(lines) do
+      if (l:find("^Now:") or l:find("^After next tick:") or l:find("over max HP") or l:find("^Not enough")) and #l > 60 then return l end
+    end
+  end
+  local st = stateOf()
+  local tip = table.concat(st.tip, " | ")
+  check("lançable (4 Soul Shards, 1 mana, DoT 15) : halo, couleur, coût « 1 », « +15 » vert, aucun autre texte",
+    st.glow and not st.grey and not st.ringGrey and st.cost == "1" and not st.red and st.value == "+15" and st.green
+    and #st.texts == 2, table.concat(st.texts, ","))
+  check("infobulle lançable : nom, coût, règle, « Now: +15 », « After next tick: +5 », aucune raison, lignes ≤ 60",
+    st.tip[1] == "Siphon Life" and st.tip[2] == "1 mana" and tip:find("heal equal to the DoT", 1, true)
+    and tip:find("Now: +15", 1, true) and tip:find("After next tick: +", 1, true) and not tip:find("Not enough", 1, true)
+    and not long(st.tip), tip)
+  local function stateSnap(name)
+    H.advance(1) -- crans posés (fondu et éclat finis)
+    snap(name, true)
+  end
+  stateSnap("warlock-sort-lancable")
+  snap("warlock-combat", true)
+  local live = W.cardBodyText(v.cards[1])
+  local liveHex = ("%02x%02x%02x"):format(math.floor(W.LIVE_COLOR[1] * 255 + 0.5), math.floor(W.LIVE_COLOR[2] * 255 + 0.5),
+    math.floor(W.LIVE_COLOR[3] * 255 + 0.5))
+
+  -- 4. PV pleins : lançable, « +0 » terne, « 15 over max HP » dans l'infobulle
+  c.player.hp = c.player.maxHp
+  v:Render(true)
+  st = stateOf()
+  tip = table.concat(st.tip, " | ")
+  check("PV pleins : lançable (halo), « +0 » terne, infobulle « 15 over max HP »",
+    st.glow and not st.grey and st.value == "+0" and not st.green and tip:find("15 over max HP", 1, true) and #st.texts == 2, tip)
+  stateSnap("warlock-sort-pv-pleins")
+
+  -- 5. 0 Soul Shard : grisé, « +0 », « Not enough Soul Shards. » dans l'infobulle seulement
+  c.player.hp, c.player.res = 43, 0
+  v:Render(true)
+  st = stateOf()
+  tip = table.concat(st.tip, " | ")
+  check("0 Soul Shard : grisé (icône, anneau, sans halo), « +0 » terne, raison dans l'infobulle, rien d'autre en clair",
+    not st.glow and st.grey and st.ringGrey and st.value == "+0" and not st.green and not st.red
+    and tip:find("Not enough Soul Shards.", 1, true) and #st.texts == 2, tip .. " / " .. table.concat(st.texts, ","))
+  stateSnap("warlock-sort-sans-shard")
+
+  -- 6. 0 mana : grisé, coût rouge, « +15 » terne, « Not enough mana. »
+  c.player.res, c.player.mana = 4, 0
+  v:Render(true)
+  st = stateOf()
+  tip = table.concat(st.tip, " | ")
+  check("0 mana : grisé, pastille de coût rouge, « +15 » terne, « Not enough mana. » dans l'infobulle",
+    not st.glow and st.grey and st.red and st.value == "+15" and not st.green and tip:find("Not enough mana.", 1, true), tip)
+  stateSnap("warlock-sort-sans-mana")
+  c.player.mana = 3
+
+  -- 7. pastille « 4/5 », reste de PV payés dans l'infobulle
+  c.cls.hpRest = 1
+  v:Render(true)
+  local rt = table.concat(plainLines(H.hover(v.resource)), " | ")
+  c.cls.hpRest = 0
+  v:Render(true)
+  local rt0 = table.concat(plainLines(H.hover(v.resource)), " | ")
+  check("pastille : « 4/5 », crans ; infobulle « 2 HP to the next Soul Shard. » seulement s'il y a un reste",
+    v.resource.text._text == "4/5" and vis(v.resPips) and rt:find("2 HP to the next Soul Shard.", 1, true)
+    and not rt0:find("to the next Soul Shard", 1, true), rt .. " // " .. rt0)
+
+  -- 8. Malefic et DoT : jetons habituels, ligne calculée dans leur infobulle (ennemi sous Malefic seulement)
+  local s1 = v.slotOf[e1.uid]
+  local function tokenTip(s, id)
+    for _, t in ipairs(s.st.tokens) do
+      if vis(t) and t.info and t.info.status == id then return table.concat(plainLines(H.hover(t)), " | "), t end
+    end
+  end
+  local mt, mtok = tokenTip(s1, "malefic")
+  local dt, dtok = tokenTip(s1, "pain")
+  local others = true
+  for i = 2, #en do
+    en[i].st = { pain = 4 }
+  end
+  v:Render(true)
+  for i = 2, #en do
+    local ot = tokenTip(v.slotOf[en[i].uid], "pain")
+    if not ot or ot:find("Next tick", 1, true) then others = false end
+  end
+  check("Malefic 1 et DoT 15 : jetons (tours, valeur), « Next tick: 30, then DoT 7. » dans les deux infobulles ; autre ennemi sans",
+    mtok and dtok and mtok.count._text == "1" and dtok.count._text == "15" and mt and mt:find("Next tick: 30, then DoT 7.", 1, true)
+    and dt and dt:find("Next tick: 30, then DoT 7.", 1, true) and others, tostring(mt) .. " // " .. tostring(dt))
+  local slotTexts = {}
+  for _, o in ipairs(H.objects) do
+    if rawget(o, "_kind") == "FontString" and vis(o) and tostring(o._text or ""):find("Next tick", 1, true) then slotTexts[#slotTexts + 1] = o._text end
+  end
+  check("aucun texte du prochain tic sur la scène", #slotTexts == 0, table.concat(slotTexts, ","))
+  -- aperçus sans trace : ni statistiques ni journal touchés
+  local zs = c.stats and c.stats.zone and c.stats.zone.warlock_malefic_ticks or 0
+  for _ = 1, 3 do Art.warlockTickLine(c, e1) Art.warlockSpellPreview(c) end
+  check("aperçus (prochain tic, Siphon Life) sans trace dans les statistiques",
+    (c.stats and c.stats.zone and c.stats.zone.warlock_malefic_ticks or 0) == zs)
+
+  -- 9. goutte du coût en PV et DoT réel : Corruption (Pay 3 HP, DoT 3 + 4 + 1 gagné en la payant = 8, couleur du moment)
+  for i = 2, #en do en[i].st = {} end
+  v:Render(true)
+  local corr = v.cards[1]
+  local sb = v.cards[3]
+  live = W.cardBodyText(corr)
+  check("Corruption en main : goutte rouge « 3 » près du coût, « Apply DoT 8 » en violet clair (pas le vert des paliers)",
+    vis(corr.payText) and corr.payText._text == "3" and vis(corr.payDrop[1]) and H.plain(live):find("Apply DoT 8", 1, true)
+    and live:find("|cff" .. liveHex .. "8|r", 1, true) ~= nil and not vis(sb.payText), live)
+  -- à 0 Soul Shard : DoT 3 + 1 (le Soul Shard payé compte déjà) ; au plafond : + 5
+  c.player.res = 0
+  v:Render(true)
+  local l0 = H.plain(W.cardBodyText(corr))
+  c.player.res = 5
+  v:Render(true)
+  local l5 = H.plain(W.cardBodyText(corr))
+  c.player.res = 4
+  check("DoT réel : 0 Soul Shard → 4, 5 Soul Shards (plafond) → 8", l0:find("Apply DoT 4", 1, true) and l5:find("Apply DoT 8", 1, true), l0 .. " / " .. l5)
+  -- goutte de toute classe : carte neutre ou du Warrior à coût en PV, hors combat aussi (coût de la fiche)
+  local holder = UI().content
+  local wc = W.card(holder)
+  local payId
+  for id, d in pairs(ns.Cards) do if d.payHp and d.class ~= "warlock" and not payId then payId = id end end
+  wc:SetCard(payId, false, { playable = true })
+  check("goutte de toute classe (" .. tostring(payId) .. ") : coût de la fiche hors combat", vis(wc.payText) and wc.payText._text == tostring(ns.Cards[payId].payHp))
+  wc:SetCard("shadow_bolt", false, { playable = true })
+  check("carte sans coût en PV : goutte cachée", not vis(wc.payText) and not vis(wc.payDrop[1]))
+  wc:Hide()
+
+  -- 10. main pleine (10 cartes) : aucune carte sur le bouton ni sur son chiffre
+  setHand({ "corruption", "malefic_grasp", "shadow_bolt", "demon_skin", "demon_skin", "shadow_bolt", "demon_skin",
+    "shadow_bolt", "corruption", "demon_skin" })
+  v:Render(true)
+  H.advance(1)
+  local hitCard = {}
+  local zones = { bouton = content(v.spellBtn), valeur = content(v.spellBtn.value), cout = content(v.spellBtn.gemRing) }
+  for i = 1, 10 do
+    local q = content(v.cards[i].bg)
+    for k, z in pairs(zones) do if q and z and hitR(q, z) then hitCard[#hitCard + 1] = "carte " .. i .. "/" .. k end end
+  end
+  check("main pleine : aucune carte sur le bouton, son coût ni son chiffre", #hitCard == 0, table.concat(hitCard, ", "))
+  snap("warlock-main-pleine", true)
+  setHand(HAND5)
+
+  -- 11. journal : Soul Shard perdu (flottant), sort lancé (nom), soin possible plus grand
+  local floats = {}
+  local oldFloat = W.float
+  W.float = function(parent, x, y, text, ...)
+    floats[#floats + 1] = text
+    return oldFloat(parent, x, y, text, ...)
+  end
+  v:Render(true)
+  v:OnEvents({ { t = "shard_lost", n = 1 }, { t = "spell", card = c.spell.uid, id = "siphon_life", cost = 1 },
+    { t = "siphon", amount = 10, possible = 15, dot = 15 } })
+  H.advance(3)
+  W.float = oldFloat
+  local ft = table.concat(floats, "|")
+  check("journal : « Soul Shard lost », « Siphon Life », « 15 possible »", ft:find("Soul Shard lost", 1, true)
+    and ft:find("Siphon Life", 1, true) and ft:find("15 possible", 1, true), ft)
+
+  -- 12. clic : Siphon Life lancée par l'interface (action { "spell" }), soin et Soul Shards dépensés ; puis grisée
+  c.player.hp, c.player.res, c.player.mana, c.phase = 43, 4, 3, "player"
+  e1.st = { pain = 15 }
+  v:Render(true)
+  H.click(b)
+  H.settle()
+  v:Render(true)
+  st = stateOf()
+  check("clic : Siphon Life lancée (PV 43 → 58, Soul Shards 4 → 0, mana 3 → 2), bouton grisé ensuite",
+    c.player.hp == 58 and c.player.res == 0 and c.player.mana == 2 and st.grey and not st.glow,
+    ("PV %d, Soul Shards %d, mana %d"):format(c.player.hp, c.player.res, c.player.mana))
+  local flashed
+  local oldFlash = UI().flash
+  UI().flash = function(msg, ...) flashed = msg return oldFlash(msg, ...) end
+  H.click(b)
+  UI().flash = oldFlash
+  check("clic grisé : raison flashée, rien lancé", flashed == "Not enough Soul Shards." and c.player.mana == 2, tostring(flashed))
+end
+
 print("UB  pièces en tranches : une texture découpée par le client, repli bord à bord à toute échelle, gardes de l'atlas")
 do
   freshRun(SEED, "combat")

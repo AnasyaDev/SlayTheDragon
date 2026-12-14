@@ -60,6 +60,32 @@ Contrat complet : `docs/classes.md`. Ce qui change à l'écran :
     pas encore dans `Media/Icons` : repli `icon` du client, tolérées par U20 tant que `UI/Art/druid.lua` est
     dans sa liste d'attente (vérifiées dans le pack local) ; à copier par `tools/build_media.py --icons-only`,
     puis retirer l'entrée.
+- **Sort de classe** (14/12/2026, maquette C1 validée par le joueur ; Siphon Life du Warlock, fiche
+  `docs/classes/warlock.md` § 1.3 et § 10) : emplacement générique, présent seulement si la classe déclare
+  `classSpell` (`c.spell`) ; sans sort, la colonne de gauche ne bouge pas d'un pixel (`V.COLUMN.base`).
+  - **Colonne C1** (`V.COLUMN.spell`, `V:LayoutColumn`) : orbe de mana en (52, 466) (pastille en (98, 436), crans
+    et libellé la suivent), bouton de 70 × 70 en (145, 466), piles Draw / Discard / Exhaust en (30 / 80 / 130, 568) ;
+    main et recharges inchangées. Chiffres flottants du mana et de la ressource, vols vers la pioche et la défausse :
+    positions de la colonne posée.
+  - **Bouton** (`spellButton`, régions du bouton seulement) : médaillon à anneau doré, icône du sort, halo doré
+    quand il est lançable (`Controller.spellInfo`, `Combat.canCastSpell`) ; pastille de coût 26 × 26 au coin haut
+    droit, rouge sans assez de mana ; grisé (icône et anneau désaturés, sans halo) sinon. **Un seul chiffre**
+    dessous (`ns.ClassViews[id].spellPreview(c).value`) : vert s'il est lançable et utile (`good`), terne sinon.
+    Clic = `Controller.castSpell` (action `{ "spell", cible }` ; cible = ennemi retenu si le sort vise) ; grisé :
+    la raison flashée. Infobulle : nom, coût, règle, lignes de la classe (`spellPreview(c).lines`), raison s'il
+    est grisé, mots-clés. Événement `spell` : geste du héros, nom du sort flottant.
+  - **Warlock** (`UI/Art/warlock.lua`) : « +N » = soin de Siphon Life maintenant ; infobulle « Now: +N », « After
+    next tick: +M », « N over max HP » ; pastille « 4/5 » (`badgeText`) et « N HP to the next Soul Shard. » s'il y a
+    un reste (`resourceNote`) ; jetons Malefic et DoT d'un ennemi sous Malefic : « Next tick: 30, then DoT 7. » dans
+    l'infobulle (`statusNow`) ; « Apply DoT N » en main au chiffre réel (Soul Shards à la pose, celui que la carte
+    gagne en étant payée compris ; `cardText`) en violet clair `W.LIVE_COLOR` (distinct du vert des paliers) ;
+    flottants « Soul Shard lost » et « N possible » (soin possible plus grand que le soin rendu). Aperçus du moteur
+    lus sans trace (`peek` : statistiques et journal coupés le temps de la lecture).
+  - **Goutte du coût en PV** (toute carte `payHp`, toute classe) : goutte rouge au chiffre heavy 12 près du coût
+    en mana (centre en haut du corps + `W.PAY_AT` = (24, 18), rayon `W.PAY_R` = 8,5), coût réel en combat
+    (`Combat.payHpOf`, `opts.payHp`), celui de la fiche ailleurs ; régions du visuel créées avec la carte.
+  - Harnais : section UWL (positions, chevauchements, quatre états, infobulles, pastille, Malefic, goutte, DoT réel,
+    main pleine, journal, clic) ; aperçus `warlock-*` (`build/snap-warlock/`).
 - **Zone libre de classe** : cadre de 300 × 40 sous les états du héros, rempli par `ns.ClassViews[id]`
   (`build` une fois, `render` à chaque rendu) : familier, Traps et cible du Hunter, marques d'Atrophic
   Poison et transparence sous Stealth du Voleur, marques de fin de tour du Druid ; vide pour le Priest, le Warrior et le Mage. **Aucun texte

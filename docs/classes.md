@@ -377,8 +377,20 @@ ns.ClassViews.<id> = { build = function(hôte, vue) end, render = function(hôte
   enemyMarks = true,                         -- facultatif : la vue marque des ennemis (place réservée)
   badge = function(combat) end,              -- facultatif : pastille propre (forme du Druid), voir ci-dessous
   badgeTooltip = function(tt, combat) end,   -- facultatif : infobulle de cette pastille
+  badgeText = function(combat) end,          -- facultatif : texte de la pastille (« 4/5 » des Soul Shards)
+  resourceNote = function(combat) end,       -- facultatif : ligne de plus dans l'infobulle générique de la pastille
+  spellPreview = function(combat) end,       -- facultatif : sort de classe, { value, good, lines } (ci-dessous)
+  statusNow = function(combat, ennemi, id) end, -- facultatif : ligne(s) de l'infobulle d'un état de cet ennemi
+  cardText = function(combat, inst, def) end,   -- facultatif : texte réel d'une carte en main (chiffres du moment)
   event = function(hôte, ev, vue) end }    -- facultatif : animations propres (vue:Push(délai, fn))
 ```
+
+- **Sort de classe** (`classSpell` de la classe, `spellPreview`, 14/12/2026, Warlock) : le bouton rond de la colonne
+  de gauche est générique (`UI/CombatView.lua`, docs/interface.md, « Sort de classe ») ; `spellPreview(c)` rend
+  `value` (le SEUL chiffre écrit sous le bouton), `good` (vert s'il est lançable), `lines` (infobulle, 60 caractères
+  au plus, texte ou `{ texte, r, g, b }`). La raison d'un sort grisé vient du socle. `CombatView` ne nomme aucun sort.
+- **Chiffres du moment** (`cardText`) : même texte que la fiche, nombres changés ; ceux qui diffèrent de la fiche
+  s'écrivent en `W.LIVE_COLOR` (violet clair), le vert reste aux paliers.
 
 - **Pastille propre à la classe** (`badge`, `badgeTooltip`, 18/11/2026, Druid) : `badge(c)` rend une table
   **fixe** (pas d'allocation à chaque rendu) `{ icon, key, ring, grey, color, always }` : `icon` = entrée
