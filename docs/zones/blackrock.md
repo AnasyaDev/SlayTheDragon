@@ -579,7 +579,9 @@ Fichiers : `Data/Zones/Blackrock.lua` (ennemis, groupes, rencontres, commun, bib
   coup qui ouvre la phase), Cracked Plating, Essence of the Red (`maxMana`), Burning Adrenaline (`attackMult`
   +0,5 ; 15 PV à sa fin, `onRoundEnd`), Shadowflame Fury (Strength à sa fin), Veil of Shadow (`heal`), et un état
   de Class Call par classe (Corrupted Healing, Berserker Stance, Wild Polymorph, Called Out, Broken Bow ;
-  Demoralized pour une classe à venir).
+  Demoralized pour une classe à venir). Warlock : pas d'état, un appel (`BR.CLASS_CALL.warlock.call`, action
+  `summon` jusqu'à 2 en vie) d'Infernals (sbires, 16 PV, Immolation 4) à Fel Hide (moitié des coups, arrondie
+  vers le bas ; tics de DoT entiers : `enemyDamageTaken`, `src.kind ~= "dot"`) ; docs/classes/warlock.md, § 5.1.
 - Badges de la vue : ouverture en cours, « Max 6 » (Invincible), « Half » (Throne, éteint sans Drakonid),
   « Phase k/3 » du combat final (sous l'intention : le compteur du haut tombait sur le cadre du boss).
 

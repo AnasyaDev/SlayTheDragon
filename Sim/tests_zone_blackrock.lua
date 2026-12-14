@@ -471,6 +471,84 @@ return function(T)
     eq(BR.classCall("shaman").status, "demoralized")
   end)
 
+  test("Class Call du Warlock : Infernals jusqu'à 2 en vie, Immolation, Fel Hide (coups à moitié, DoT entier), fuite", function()
+    card("brt_seven", { name = "Seven", type = "attack", target = "enemy", effects = { { "damage", 7 } } })
+    card("brt_all", { name = "All", type = "attack", effects = { { "damage", 7, all = true } } })
+    card("brt_tick", { name = "Tick", type = "skill", target = "enemy", effects = { { "tickDot" } } })
+    local uid = 950
+    local function give(c, id) uid = uid + 1; c.hand[#c.hand + 1] = ns.Card.new(id, false, uid) end
+    local function infernals(c)
+      local list = {}
+      for i, e in ipairs(c.enemies) do if not e.dead and e.id == "infernal" then list[#list + 1] = i end end
+      return list
+    end
+    -- fiche
+    local d = E.infernal
+    eq(d.hp, 16); assert(d.minion, "sbire"); eq(d.pattern[1], "immolation"); eq(#d.pattern, 1)
+    eq(d.moves.immolation.name, "Immolation"); eq(atk("infernal", "immolation"), 4)
+    eq(ns.Statuses.fel_hide.text, "Hits deal half damage to it. DoT ticks deal full damage.")
+    local cc = BR.classCall("warlock")
+    eq(cc.status, nil, "pas d'état : un appel")
+    eq(cc.say, "Warlocks, you shouldn't be playing with magic you don't understand. See what happens?")
+    -- la classe Warlock n'existe pas encore dans ce test : identifiant forcé dans l'état du combat
+    local c, n = nef({ hp = 100 })
+    c.class = "warlock"
+    n.mem.phase, n.intent = 1, "class_call"
+    for i = 2, 3 do c.enemies[i].dead = true end
+    Combat.endTurn(c)
+    local inf = infernals(c)
+    eq(#inf, 2, "premier appel : deux Infernals")
+    eq(c.player.st.demoralized, nil, "aucun état sur le joueur")
+    local a, b = c.enemies[inf[1]], c.enemies[inf[2]]
+    eq(a.maxHp, 16); eq(a.st.fel_hide, 1, "Fel Hide à l'arrivée"); assert(a.minion)
+    eq(a.intent, "immolation"); eq(Combat.intentInfo(c, a).damage, 4)
+    -- appel suivant, deux en vie : aucun appelé ; Immolation 4 chacun
+    local hp0 = c.player.hp
+    n.intent = "class_call"
+    Combat.endTurn(c)
+    eq(#infernals(c), 2, "deux en vie : aucun de plus")
+    eq(hp0 - c.player.hp, 8, "deux Immolation de 4")
+    -- coup de 7 : 3 ; coup à tous de 7 : 3 sur chaque Infernal, 7 sur Nefarian
+    give(c, "brt_seven"); give(c, "brt_all"); give(c, "brt_tick")
+    play(c, "brt_seven", inf[1])
+    eq(a.hp, 16 - 3, "7 / 2 = 3, arrondi vers le bas")
+    local nhp = n.hp
+    play(c, "brt_all")
+    eq(a.hp, 13 - 3); eq(b.hp, 16 - 3); eq(nhp - n.hp, 7, "Nefarian : coup entier")
+    -- tic de DoT déclenché par une carte : entier
+    Combat.applyStatus(c, a, "pain", 6)
+    play(c, "brt_tick", inf[1])
+    eq(a.hp, 10 - 6, "tic de DoT 6 : 6")
+    -- tic au début de son tour : entier ; un Infernal tué, l'appel suivant en rappelle un seul
+    Combat.applyStatus(c, b, "pain", 6)
+    Combat.kill(c, a)
+    n.intent = "class_call"
+    Combat.endTurn(c)
+    eq(b.hp, 13 - 6, "tic du début de tour : 6")
+    eq(#infernals(c), 2, "un tué, un appelé : de nouveau deux")
+    eq(#c.enemies, 6, "un seul nouvel Infernal")
+    -- mort de Nefarian : les Infernals fuient
+    n.mem.phase, n.hp = 2, 5
+    give(c, "brt_seven")
+    play(c, "brt_seven", 1)
+    eq(c.result, "won")
+    for _, i in ipairs({ 5, 6 }) do
+      local e = c.enemies[i]
+      eq(e.id, "infernal"); assert(e.dead and e.fled, "Infernal en fuite")
+    end
+    -- les autres classes gardent leur Class Call : un état, aucun Infernal
+    for _, cl in ipairs({ "priest", "warrior", "mage", "rogue", "hunter" }) do
+      local cc2 = BR.classCall(cl)
+      assert(cc2.status and not cc2.call, cl)
+      local o, m = nef({ class = cl })
+      m.mem.phase, m.intent = 1, "class_call"
+      for i = 2, 3 do o.enemies[i].dead = true end
+      Combat.endTurn(o)
+      eq(#infernals(o), 0, cl .. " : aucun Infernal")
+      eq(o.player.st[cc2.status], cc2.turns or BR.CALL_TURNS, cl .. " : son état")
+    end
+  end)
+
   test("Veil of Shadow (soins et Regen à moitié), Shadow Flame (DoT, sauf Onyxia Scale Cloak)", function()
     local c, n = nef({ hand = { "brt_heal" } })
     n.mem.phase, n.intent = 1, "veil"

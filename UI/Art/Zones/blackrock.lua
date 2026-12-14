@@ -45,6 +45,10 @@ Art.enemies.nefarian_dragon = { creature = 11583, display = { 6374 }, scale = 1.
 Art.enemies.red_drakonid = { creature = 14264, display = { 8309 }, icon = I("INV_Misc_Head_Dragon_Red") }
 Art.enemies.blue_drakonid = { creature = 14261, display = { 8309 }, icon = I("INV_Misc_Head_Dragon_Blue") }
 Art.enemies.bone_construct = { creature = 14605, display = { 200, 158 }, icon = I("Spell_Shadow_RaiseDead") }
+-- Infernal (Class Call du Warlock) : créature 89 de la version classique (non vérifiable hors jeu) ; repli
+-- du cache Forever : Minfernal (274412) 147738, même modèle creature/infernal/infernal.m2 en petit, d'où
+-- l'échelle ; icône embarquée en attendant Spell_Shadow_SummonInfernal (lot de médias à part)
+Art.enemies.infernal = { creature = 89, display = { 147738 }, scale = 1.3, icon = I("Spell_Fire_Immolation") }
 
 -- Personnages des rencontres (même ordre : créature de la version classique, replis du cache).
 Art.npcs.franclorn_forgewright = { creature = 8888, display = { 10700, 825 }, icon = DWARF } -- fantôme (250652), Nain Sombrefer (1051)
@@ -81,6 +85,7 @@ Art.statuses.berserker_stance = I("Ability_Warrior_InnerRage")
 Art.statuses.wild_polymorph = I("Spell_Nature_Polymorph")
 Art.statuses.called_out = I("Spell_Nature_EarthBind")
 Art.statuses.broken_bow = I("INV_Weapon_Bow_05")
+Art.statuses.fel_hide = I("Spell_Shadow_DemonicFortitude")
 
 Art.statusShort.fire_shield = "each hit of your Attacks on it deals N to you."
 Art.statusShort.cracked = "takes 25% more damage."
@@ -88,6 +93,7 @@ Art.statusShort.essence_of_red = "+2 mana each turn."
 Art.statusShort.burning_adrenaline = "Attacks deal 50% more, then lose 15 HP."
 Art.statusShort.shadowflame_fury = "at the end: Nefarian gains Strength 10."
 Art.statusShort.veil_of_shadow = "heals and Regen are halved."
+Art.statusShort.fel_hide = "hits deal half damage to it. DoT is not a hit."
 
 Art.ui.map.grim_guzzler = I("INV_Drink_09")
 Art.ui.mapBoss.blackrock = Art.enemies.nefarian.icon -- boss du parcours : Nefarian
@@ -96,6 +102,11 @@ Art.ui.mapBoss.blackrock = Art.enemies.nefarian.icon -- boss du parcours : Nefar
 Art.actionText.class_call = function(a, c)
   local BR = ns.Blackrock
   local cc = BR.classCall(c and c.class)
+  if cc.call then -- appel (Warlock) : sbires jusqu'à un nombre en vie
+    local d = ns.Enemies[cc.call[2]]
+    return "Calls " .. d.name .. "s until " .. cc.call.max .. " are alive. " .. ns.Statuses.fel_hide.name .. ": "
+      .. ns.Statuses.fel_hide.text
+  end
   local s = ns.Statuses[cc.status]
   return "Applies " .. s.name .. " " .. (cc.turns or a[2] or BR.CALL_TURNS) .. " to you: " .. s.text
 end

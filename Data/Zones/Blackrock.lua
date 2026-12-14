@@ -273,6 +273,14 @@ E.bone_construct = {
   moves = { strike = { name = "Bone Strike", intent = "attack", actions = { { "attack", 7 } } } },
   pattern = { "strike" },
 }
+-- Infernal : appelé par le Class Call contre le Warlock (BR.CLASS_CALL.warlock, jusqu'à 2 en vie) ; sbire
+-- à Fel Hide (moitié des coups, DoT entier : règle de zone ; docs/classes/warlock.md, § 5.1).
+E.infernal = {
+  name = "Infernal", hp = 16, minion = true,
+  init = function(c, e) Combat.applyStatus(c, e, "fel_hide", 1) end,
+  moves = { immolation = { name = "Immolation", intent = "attack", actions = { { "attack", 4 } } } },
+  pattern = { "immolation" },
+}
 
 -- Phase 1 (Nefarius sur le trône) : appel des Drakonids s'il en vit moins de 2, soin d'un allié blessé,
 -- sinon Shadow Bolt, Shadow Bolt Volley, Fear.

@@ -4,7 +4,8 @@
 --   * les règles de phase qui ne sont pas des états (Invincible de Panzor : 8 au plus par coup hors DoT,
 --     champ maxHit ; Shadow of the Throne de Nefarius : moitié des dégâts tant qu'un Drakonid vit) ;
 --   * les états de la zone (Fire Shield, Cracked Plating, Essence of the Red, Burning Adrenaline,
---     Shadowflame Fury, Veil of Shadow) et les cinq états du Class Call de Nefarian (un par classe) ;
+--     Shadowflame Fury, Veil of Shadow) et les cinq états du Class Call de Nefarian (un par classe ; le
+--     Warlock reçoit des Infernals à Fel Hide à la place) ;
 --   * les actions de Nefarius et Nefarian (call_drakonid, class_call, raise_bones) et « clear » ;
 --   * le suivi des ouvertures de phase (badge, statistiques) ;
 --   * le titre « Dragonslayer » (drapeau de compte dragonslayer:<classe>) et Rallying Cry of the
@@ -54,9 +55,14 @@ S.called_out = { name = "Called Out", debuff = true, duration = true,
   text = "Lose all Parry and Stealth. You can't gain them." }
 S.broken_bow = { name = "Broken Bow", debuff = true, duration = true,
   text = "Your Attack cards deal " .. BR.BROKEN_BOW .. " less. Your pet is unaffected." }
+-- Class Call du Warlock : pas d'état sur le joueur, des Infernals (docs/classes/warlock.md, § 5.1) ; Fel Hide
+-- est porté par chaque Infernal (règle lue par enemyDamageTaken plus bas)
+S.fel_hide = { name = "Fel Hide", flag = true, text = "Hits deal half damage to it. DoT ticks deal full damage." }
 
 -- Class Call de Nefarian : état et réplique (cris du raid) par classe ; une classe à venir reçoit
--- Demoralized (repli).
+-- Demoralized (repli). call = action d'appel (Combat.enemyAction) à la place de l'état (Warlock : des
+-- Infernals jusqu'à BR.INFERNALS en vie).
+BR.INFERNALS = 2
 BR.CLASS_CALL = {
   priest = { status = "corrupted_healing",
     say = "Priests! If you're going to keep healing like that, we might as well make it a little more interesting!" },
@@ -64,6 +70,8 @@ BR.CLASS_CALL = {
   mage = { status = "wild_polymorph", turns = 1, say = "Mages too? You should be more careful when you play with magic..." },
   rogue = { status = "called_out", turns = 1, say = "Rogues? Stop hiding and face me!" },
   hunter = { status = "broken_bow", turns = 1, say = "Hunters and your annoying pea-shooters!" },
+  warlock = { call = { "summon", "infernal", count = BR.INFERNALS, max = BR.INFERNALS },
+    say = "Warlocks, you shouldn't be playing with magic you don't understand. See what happens?" },
 }
 BR.CLASS_CALL_DEFAULT = { status = "demoralized", say = "Let's see how you fare without your tricks!" }
 function BR.classCall(class) return BR.CLASS_CALL[class] or BR.CLASS_CALL_DEFAULT end
@@ -110,11 +118,17 @@ end
 -- Actions, conditions (ennemis, rencontres)
 ---------------------------------------------------------------------------
 
--- { "class_call", tours } : l'état de la classe du joueur, et la réplique.
+-- { "class_call", tours } : l'état de la classe du joueur (ou son appel : cc.call), et la réplique.
 Combat.ENEMY_ACTIONS.class_call = function(c, e, a)
   local cc = BR.classCall(c.class)
   Combat.log(c, { t = "say", unit = e.uid, text = cc.say })
-  Combat.applyStatus(c, c.player, cc.status, cc.turns or a[2] or BR.CALL_TURNS)
+  if cc.call then
+    local id, n0 = cc.call[2], #Combat.aliveEnemies(c)
+    Combat.enemyAction(c, e, cc.call)
+    stat(c, id .. "sCalled", #Combat.aliveEnemies(c) - n0)
+  else
+    Combat.applyStatus(c, c.player, cc.status, cc.turns or a[2] or BR.CALL_TURNS)
+  end
   stat(c, "classCalls")
 end
 
@@ -178,7 +192,8 @@ ZR.define("blackrock", {
       return v
     end,
 
-    -- Invincible (plafond par coup, pas le DoT), Shadow of the Throne (moitié), Cracked Plating (+25 %)
+    -- Invincible (plafond par coup, pas le DoT), Shadow of the Throne (moitié), Fel Hide (moitié, pas le
+    -- DoT), Cracked Plating (+25 %)
     enemyDamageTaken = function(c, z, v, e, src)
       local cap = BR.maxHit(e)
       if cap and src.kind ~= "dot" and v > cap then
@@ -188,6 +203,12 @@ ZR.define("blackrock", {
       if BR.throne(c, e) and v > 0 then
         local h = floor(v / 2)
         stat(c, "throneStopped", v - h)
+        v = h
+      end
+      -- Fel Hide (Infernal du Class Call du Warlock) : moitié des coups, arrondie vers le bas ; DoT entier
+      if (e.st.fel_hide or 0) > 0 and src.kind ~= "dot" and v > 0 then
+        local h = floor(v / 2)
+        stat(c, "felHideStopped", v - h)
         v = h
       end
       if (e.st.cracked or 0) > 0 then v = floor(v * 1.25) end
