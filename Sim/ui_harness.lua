@@ -2903,7 +2903,7 @@ do
   -- fichiers d'art dont les icônes attendent leur lot de médias (tools/build_media.py --icons-only, à part) :
   -- icônes absentes de Media/Icons tolérées (repli `icon` du client, aucun plantage), mais présentes dans le
   -- pack local s'il est là (sinon la copie échouerait). Retirer l'entrée une fois les icônes copiées.
-  local pendingFiles, pending, notInPack = {}, {}, {}
+  local pendingFiles, pending, notInPack = { ["UI/Art/warlock.lua"] = true }, {}, {}
   local PACK = (os.getenv("HOME") or "") .. "/Téléchargements/ICONS/"
   local packHere = io.open(PACK .. "ClassIcon_Priest.tga", "rb")
   if packHere then packHere:close() end
@@ -4073,7 +4073,8 @@ do
     for l in (t .. "\n"):gmatch("(.-)\n") do if l ~= "" then out[#out + 1] = l end end
     return out
   end
-  local PLATE = { "^Cooldown %d+%.$", "^Exhaust%.$", "^Retain%.$", "^Cast%.$", "^Power%.$", "^Trap%.$", "^Epic%.$" }
+  local PLATE = { "^Cooldown %d+%.$", "^Exhaust%.$", "^Retain%.$", "^Cast%.$", "^Power%.$", "^Trap%.$", "^Epic%.$",
+    "^Demon%.$" }
   -- (mots de forme, « Bear. », tolérés en tête du texte : H.formClause)
   local function isPlate(cl)
     for _, p in ipairs(PLATE) do if cl:find(p) then return true end end
@@ -4082,23 +4083,32 @@ do
   -- ligne d'état sous condition d'état (« Stealth: apply Stunned 1 ⌛ ») : ramenée à sa forme simple
   -- (« Apply Stunned 1 ⌛ ») et libellé de la condition ; une autre ligne est rendue telle quelle
   local epicCard -- carte épique en cours d'examen (ses déclencheurs peuvent poser un état)
-  local function stateBody(cl)
-    local lab, verb, rest = cl:match("^(%u[%w %+]-): (%l%a*)( .*)$")
-    if lab and (verb == "apply" or verb == "gain") then
-      for _, s in pairs(ns.Statuses) do
-        if s.name == lab then return verb:sub(1, 1):upper() .. verb:sub(2) .. rest, lab end
-      end
-      -- règle d'une épique : déclencheur du registre (« Déclencheur: apply État N ⌛ »)
-      if epicCard and ns.Language.triggers[lab] then return verb:sub(1, 1):upper() .. verb:sub(2) .. rest, lab end
-    end
-    return cl
-  end
+  local curDef -- fiche en cours d'examen (Power : déclencheurs ; états posés sous une condition nommée)
   -- libellé d'une condition d'effet (cond = "status:<id>", id d'état ou clé du registre du langage)
   local function condLabel(k)
     k = k:gsub("^status:", "")
     if ns.Statuses[k] then return ns.Statuses[k].name end
     local lc = ns.Language.conditionByKey(k)
     return lc and lc.name or k
+  end
+  local function stateBody(cl)
+    local lab, verb, rest = cl:match("^(%u[%w %+]-): (%l%a*)( .*)$")
+    if lab and (verb == "apply" or verb == "gain") then
+      for _, s in pairs(ns.Statuses) do
+        if s.name == lab then return verb:sub(1, 1):upper() .. verb:sub(2) .. rest, lab end
+      end
+      -- règle d'une épique ou d'un démon du Warlock : déclencheur du registre (« Déclencheur: apply État N ⌛ »)
+      if (epicCard or (curDef and curDef.demon)) and ns.Language.triggers[lab] then
+        return verb:sub(1, 1):upper() .. verb:sub(2) .. rest, lab
+      end
+      -- état posé sous une condition nommée de la carte (« Surge: apply Malefic 2 ⌛ » : cond = "surge")
+      for _, e in ipairs(curDef and curDef.effects or {}) do
+        if e[1] == "apply" and e.cond and condLabel(e.cond) == lab then
+          return verb:sub(1, 1):upper() .. verb:sub(2) .. rest, lab
+        end
+      end
+    end
+    return cl
   end
   -- ligne d'état : « Apply … », ou « Gain » suivi d'un nom (« Gain 5 Absorb. » est un effet)
   local function isStateCl(cl)
@@ -4110,7 +4120,7 @@ do
   for _, id in ipairs(ids) do
     for _, up in ipairs({ false, true }) do
       local d = Card.defById(id, up)
-      epicCard = d.rarity == "epic"
+      epicCard, curDef = d.rarity == "epic", d
       local label = id .. (up and "+" or "")
       local cls = clauses(d.text or "")
       -- états posés par les effets (un état qui porte le nom de la carte est décrit, pas nommé)
@@ -4140,7 +4150,7 @@ do
       end
       if afterState then bad[#bad + 1] = label .. " : une clause suit les états posés" end
       -- épique : règle écrite par ses crochets, pas par des effets (forme seule)
-      if #states ~= #want and not (d.rarity == "epic" and #want == 0) then
+      if #states ~= #want and not ((d.rarity == "epic" or d.demon) and #want == 0) then
         bad[#bad + 1] = ("%s : %d état(s) posé(s) par les effets, %d ligne(s) Gain / Apply"):format(label, #want, #states)
       else
         -- ordre : ennemis (« Apply ») d'abord, puis soi (« Gain »)
@@ -4233,7 +4243,10 @@ do
       if surgeOnly ~= ((d.minRes or 0) >= 1) then cbad[#cbad + 1] = label .. " : Surge seul <-> minRes" end
       if has("Last Breath") ~= (d.hooks ~= nil and d.hooks.preventDeath ~= nil) then cbad[#cbad + 1] = label .. " : Last Breath" end
       -- (une carte épique Shadow n'est pas un Pouvoir d'ombre : sa règle est son texte)
-      if not Card.isEpic(d) and has("Shadow") ~= (d.power == true and d.school == "shadow") then cbad[#cbad + 1] = label .. " : Shadow" end
+      -- (le Warlock n'a pas de condition Shadow : ses Pouvoirs d'ombre n'en portent pas)
+      if not Card.isEpic(d) and d.class ~= "warlock" and has("Shadow") ~= (d.power == true and d.school == "shadow") then
+        cbad[#cbad + 1] = label .. " : Shadow"
+      end
       -- Spend N : champ spend = n (payé au jeu) <-> clause « Spend n: … »
       local sp = d.spend and { "spend", d.spend } or nil
       local spendCl
@@ -4313,7 +4326,7 @@ do
     for _, up in ipairs({ false, true }) do
       card:SetCard(id, up, { playable = true })
       local d = Card.defById(id, up)
-      epicCard = d.rarity == "epic"
+      epicCard, curDef = d.rarity == "epic", d
       local label = id .. (up and "+" or "")
       local fit = card.bodyFit
       local shown = W.cardBodyText(card)
@@ -12705,6 +12718,7 @@ do
   local bad = {}
   local n = 0
   for id, d in pairs(ns.Cards) do
+   if not d.classSpell then -- (sort de classe : jamais amélioré, son nom reste celui de la base)
     local u2, u3 = d.up2, d.up3
     d.up2 = u2 or { text = (d.up and d.up.text or d.text) .. " " }
     d.up3 = u3 or { text = d.up2.text .. " " }
@@ -12715,6 +12729,7 @@ do
       bad[#bad + 1] = card.name._text
     end
     d.up2, d.up3 = u2, u3
+   end
   end
   Card.clearCache()
   card:Hide()
