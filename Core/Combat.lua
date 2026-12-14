@@ -2033,6 +2033,17 @@ function Combat.spellCost(c)
   return max(0, zmodify(c, "spellCost", d.cost or 0, d, inst))
 end
 
+-- Texte du sort de classe dans ce combat (emplacement, infobulle) : règle de classe spellText(c, d) s'il y en a
+-- une (Warlock : SIPHON_PER_SHARD changé par Soul Siphon), sinon le texte de la fiche ; nil sans sort.
+function Combat.spellText(c)
+  local inst = c.spell
+  if not inst then return nil end
+  local d = Card.def(inst)
+  local cr = Rules[c.class]
+  if cr and cr.spellText then return cr.spellText(c, d) end
+  return d.text
+end
+
 -- false, raison : "phase", "spell" (pas de sort de classe), "mana", "resource", "condition".
 function Combat.canCastSpell(c)
   if c.phase ~= "player" or c.result then return false, "phase" end

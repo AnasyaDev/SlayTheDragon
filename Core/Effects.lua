@@ -70,14 +70,15 @@ Effects.absorb = function(c, ctx, e)
 end
 
 -- { "apply", état, n, all = bool, self = bool, icon = clé d'art (icône du DoT selon la source) }
--- Crochet modify "apply" (c, src, n, état, cible, défCarte) : ajuste la valeur posée sur un ennemi.
+-- Crochet modify "apply" (c, src, n, état, cible, défCarte, effet) : ajuste la valeur posée sur un ennemi
+-- (effet : l'entrée { "apply", … } de la carte, e.all pour « to all » : Specialization Affliction du Warlock).
 Effects.apply = function(c, ctx, e)
   local targets = targetsOf(c, ctx, e)
   for i = 1, #targets do
     local t = targets[i]
     local n = e[3]
     if e.more or e.per then n = Combat.amount(c, ctx, e, n, t) end
-    if t.side == "enemy" then n = Combat.modify(c, "apply", n, e[2], t, ctx.def) end
+    if t.side == "enemy" then n = Combat.modify(c, "apply", n, e[2], t, ctx.def, e) end
     if n ~= 0 then Combat.applyStatus(c, t, e[2], n, e.icon) end
   end
 end
