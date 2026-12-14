@@ -326,3 +326,19 @@ ns.ClassRules.warlock = {
     return table.concat(parts, ":")
   end,
 }
+
+---------------------------------------------------------------------------
+-- Talents (arbre : Data/Talents/warlock.lua)
+---------------------------------------------------------------------------
+-- Texte de Siphon Life tiré de SIPHON_PER_SHARD : la fiche dit la valeur du module (posée ici au chargement,
+-- avant toute expédition) ; en combat, Warlock.siphonText(c) dit la valeur du combat (Soul Siphon : 6), lue par
+-- Combat.spellText(c) (règle de classe spellText) pour l'emplacement du sort et son infobulle.
+
+Warlock.SIPHON_TEXT = "Surge: heal equal to the DoT on all enemies, up to %d per Soul Shard."
+
+function Warlock.siphonText(c)
+  return Warlock.SIPHON_TEXT:format(c and Warlock.perShard(c) or Warlock.SIPHON_PER_SHARD)
+end
+
+ns.Cards[Warlock.SPELL].text = Warlock.siphonText(nil)
+ns.ClassRules.warlock.spellText = function(c) return Warlock.siphonText(c) end

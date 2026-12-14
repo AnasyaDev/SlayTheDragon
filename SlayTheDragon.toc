@@ -44,6 +44,7 @@ Data\Talents\rogue.lua
 Data\Talents\mage.lua
 Data\Talents\hunter.lua
 Data\Talents\druid.lua
+Data\Talents\warlock.lua
 Core\ZoneRules.lua
 Data\Neutral.lua
 Data\Zones\Westfall.lua
