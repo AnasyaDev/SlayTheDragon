@@ -72,7 +72,7 @@ Noms : vocabulaire de WoW quand il existe, aucun nom d'état, de condition, de m
 | Priest | Prayer of Mending | `Each heal: deal the HP restored to a random enemy.` (4) / `Each heal: deal the HP restored + 2 to a random enemy.` (5) | `Each heal: Divine Star.` / `Each heal: Divine Star +2.` | Divine Star | Deal the HP actually restored to a random enemy. Every heal counts, Regen heals too. ; amélioré : Deal the HP actually restored, +2, to a random enemy. Every heal counts, Regen heals too. |
 | Priest | Misery | `DoT applied to an enemy also goes to every other enemy.` (4) / `DoT applied to an enemy also goes to every other enemy, +1.` (4) | `DoT applied: Contagion.` / `DoT applied: Contagion +1.` | Contagion | A DoT a card applies to its target also goes to every other enemy. ; amélioré : A DoT a card applies to its target also goes to every other enemy, +1. |
 | Priest | Echo of Light | `Each Regen tick: deal that much to all, no heal. / Start of combat: gain Regen 4` (5) / `Each Regen tick: deal that much + 2 to all, no heal. / Start of combat: gain Regen 4` (5) | `Each Regen heal: Sanctify.` / `Each Regen heal: Sanctify +2.` | Sanctify | Deal the Regen heal to all enemies instead of healing. Each combat starts with Regen 4. ; amélioré : Deal the Regen heal +2 to all enemies instead of healing. Each combat starts with Regen 4. |
-| Priest | Shadow Covenant | `Shadow cards: pay HP, not mana: 2, 4, 6... each turn.` (4) / `Shadow cards: pay HP, not mana: 0, 4, 6... each turn.` (4) | `Shadow cards: Life Tap 2.` / `Shadow cards: Life Tap 2, 1st free.` | Life Tap | Pay 2 HP per mana instead of mana, +2 per Shadow card played before this turn. ; amélioré : The first one each turn is free. Others pay 2 HP per mana, +2 per Shadow card before. |
+| Priest | Shadow Covenant | `Shadow cards: pay HP, not mana: 2, 4, 6... each turn.` (4) / `Shadow cards: pay HP, not mana: 0, 4, 6... each turn.` (4) | `Shadow cards: Masochism 2.` / `Shadow cards: Masochism 2, 1st free.` | Masochism | Pay 2 HP per mana instead of mana, +2 per Shadow card played before this turn. ; amélioré : The first one each turn is free. Others pay 2 HP per mana, +2 per Shadow card before. |
 | Priest | Reflective Shield | `When hit: deal a third of the damage absorbed to the attacker.` (4) / `When hit: deal half the damage absorbed to the attacker.` (4) | `When hit: Reflect a third.` / `When hit: Reflect half.` | Reflect | Deal that part of the Absorb lost on the hit to the attacker, rounded down. |
 | Priest | Voidform | `Surge cards can't be played. / Per Insanity: Shadow hits +1.` (4) / `Surge cards can't be played. / Per Insanity: Shadow hits +2.` (4) | `Shadow hits: Madness 1.` / `Shadow hits: Madness 2.` | Madness | +1 damage per Insanity. Surge cards can't be played. ; amélioré : +2 damage per Insanity. Surge cards can't be played. |
 | Priest | Inner Focus | `First card each turn: Cast, values +50%.` (3) / `First card each turn: Cast, values doubled.` (3) | `1st card each turn: Empower 50%.` / `1st card each turn: Empower 100%.` | Empower | The first Attack or Skill each turn becomes a Cast, its values +50%, rounded up. ; amélioré : The first Attack or Skill each turn becomes a Cast, its values doubled, rounded up. |
@@ -216,12 +216,12 @@ Sept builds :
 
 | Coût / type | Texte de base | Amélioré |
 |---|---|---|
-| —, Epic | `Epic.` / `Shadow cards:` / `Life Tap 2.` | `Shadow cards:` / `Life Tap 2, 1st free.` |
+| —, Epic | `Epic.` / `Shadow cards:` / `Masochism 2.` | `Shadow cards:` / `Masochism 2, 1st free.` |
 
-À-côté (mot de règle) : `Life Tap: Pay 2 HP per mana instead of mana, +2 per Shadow card played before this turn.` ; amélioré : `Life Tap: The first one each turn is free. Others pay 2 HP per mana, +2 per Shadow card before.`
+À-côté (mot de règle) : `Masochism: Pay 2 HP per mana instead of mana, +2 per Shadow card played before this turn.` ; amélioré : `Masochism: The first one each turn is free. Others pay 2 HP per mana, +2 per Shadow card before.`
 
-Texte actuel (22/11/2026, réglages du 19/11) : `Shadow: 1st free, then Life Tap 1.` (paliers : `2 free`, `3 free`,
-`4 free`) ; à-côté : `Life Tap: A Shadow card you can't afford costs HP: 1 HP per mana, +1 per Shadow card played this turn.`
+Texte actuel (22/11/2026, réglages du 19/11) : `Shadow: 1st free, then Masochism 1.` (paliers : `2 free`, `3 free`,
+`4 free`) ; à-côté : `Masochism: A Shadow card you can't afford costs HP: 1 HP per mana, +1 per Shadow card played this turn.`
 
 - **Règle.** Une carte Shadow dont le coût en mana (tous modificateurs compris) vaut N ≥ 1 coûte 0 mana et
   « Pay 2N HP. » à la place, + 2 PV par carte Shadow déjà jouée dans le tour (toutes les cartes Shadow coûtent

@@ -92,9 +92,9 @@ L.rule("sanctify", { name = "Sanctify",
     .. Priest.ECHO_START .. ".",
   upText = "Deal the Regen heal +N to all awake enemies instead of healing. Each combat starts with Regen "
     .. Priest.ECHO_START .. "." })
-local LIFE_TAP = "A Shadow card you can't afford costs HP: N HP per mana, +" .. Priest.COVENANT_STEP
+local MASOCHISM = "A Shadow card you can't afford costs HP: N HP per mana, +" .. Priest.COVENANT_STEP
   .. " per Shadow card played this turn."
-L.rule("lifeTap", { name = "Life Tap", text = LIFE_TAP, upText = LIFE_TAP })
+L.rule("masochism", { name = "Masochism", text = MASOCHISM, upText = MASOCHISM })
 L.rule("reflect", { name = "Reflect",
   text = "Deal that part of the Absorb lost on the hit to the attacker, rounded down." })
 L.rule("madness", { name = "Madness", text = "+N damage per Insanity. Surge cards can't be played." })

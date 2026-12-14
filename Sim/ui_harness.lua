@@ -11726,7 +11726,7 @@ do
   function tip:AddLine(t) self.lines[#self.lines + 1] = t end
   function tip:NumLines() return #self.lines end
   local want = { prayer_of_mending = "Divine Star:", misery = "Contagion:", echo_of_light = "Sanctify:",
-    shadow_covenant = "Life Tap:", reflective_shield = "Reflect:", voidform = "Madness:", inner_focus = "Empower:" }
+    shadow_covenant = "Masochism:", reflective_shield = "Reflect:", voidform = "Madness:", inner_focus = "Empower:" }
   local tbad = {}
   for _, eid in ipairs(P.EPICS) do
     tip.lines = {}

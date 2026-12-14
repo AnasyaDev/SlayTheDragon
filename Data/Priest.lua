@@ -499,10 +499,10 @@ epic("echo_of_light", {
 
 epic("shadow_covenant", {
   name = "Shadow Covenant", school = "shadow", path = "discipline", zone = "stranglethorn",
-  text = "Epic.\nShadow: 1st free, then Life Tap 1.",
-  up = { text = "Epic.\nShadow: 2 free, then Life Tap 1." },
-  up2 = { text = "Epic.\nShadow: 3 free, then Life Tap 1." },
-  up3 = { text = "Epic.\nShadow: 4 free, then Life Tap 1." },
+  text = "Epic.\nShadow: 1st free, then Masochism 1.",
+  up = { text = "Epic.\nShadow: 2 free, then Masochism 1." },
+  up2 = { text = "Epic.\nShadow: 3 free, then Masochism 1." },
+  up3 = { text = "Epic.\nShadow: 4 free, then Masochism 1." },
 })
 
 epic("reflective_shield", {
