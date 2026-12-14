@@ -268,7 +268,8 @@ L.resource("insanity", { name = "Insanity", text = "resource gained by Shadow ca
 L.resource("rage", { name = "Rage", text = "+1 per Attack played and per HP loss, up to 5." })
 L.resource("combo", { name = "Combo", plural = "Combo", text = "gained by openers, spent by finishers, up to 5." })
 L.resource("arcane", { name = "Charge", plural = "Charges", text = "+1 damage to Attacks per charge, up to 4." })
-L.resource("shards", { name = "Soul Shard", plural = "Soul Shards", text = "gained from kills and drains, up to 5." })
+-- Warlock (docs/classes/warlock.md, § 1.2) : gagnés seulement en payant des PV, bonus aux DoT des cartes jouées
+L.resource("shards", { name = "Soul Shard", plural = "Soul Shards", text = "1 per 3 HP paid, up to 5, +1 to card DoT each." })
 L.resource("frenzy", { name = "Frenzy", text = "+1 pet damage per point, up to 5." })
 L.resource("holy", { name = "Holy Power", text = "gained by basic cards, up to 3." })
 L.resource("maelstrom", { name = "Maelstrom", text = "+1 per Attack, at 5 the next Cast is instant." })
@@ -296,8 +297,10 @@ L.condition("demon", { name = "Demon", text = "bonus effect while a Demon is in 
 L.condition("judgement", { name = "Judgement", text = "bonus effect when a Judgement card is played." })
 
 -- Mots hors condition : coût en PV (« Pay 3 HP. », première ligne de la carte), pattern = forme exacte
--- de la clause dans le texte.
-L.keyword("payHp", { name = "Pay N HP", pattern = "^Pay %d+ HP%.$", text = "costs HP, unplayable if it would drop to 0." })
+-- de la clause dans le texte. byRes : explication propre à la ressource de la carte (Art.keywordLine) : le
+-- Warlock gagne ses Soul Shards en payant (fiche § 1.1).
+L.keyword("payHp", { name = "Pay N HP", pattern = "^Pay %d+ HP%.$", text = "costs HP, unplayable if it would drop to 0.",
+  byRes = { shards = "never lethal, +1 Soul Shard per 3 HP paid." } })
 -- Druid : frappe de l'ours (« Bear strikes. », « Bear strikes twice. », « Surge: Bear strikes once per
 -- Frenzy. »), pendant de « Pet attacks. » ; base 1 (fiche, § 1.4) : la classe redéclare le mot si sa
 -- base change. Aussi déclencheur des épiques (« Bear strikes: … »).
@@ -352,6 +355,7 @@ function L.plateWord(p, d)
   if p.key == "power" and d.type == "power" then v = true end
   if p.key == "epic" then v = d.rarity == "epic" end
   if p.key == "power" and d.rarity == "epic" then v = nil end -- une épique dit « Epic », jamais « Power »
+  if p.key == "power" and d.demon then v = nil end -- un démon du Warlock dit « Demon », jamais « Power »
   if not v then return nil end
   if p.n then return p.word .. " " .. tostring(v) end
   return p.word

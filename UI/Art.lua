@@ -747,7 +747,8 @@ function Art.keywordLine(key, label, n, res, up)
   if not kw then return label or key end
   -- mot de règle d'une épique (L.rule) : la règle complète, nombre de la carte, texte amélioré
   if kw.rule then return "|cffffd100" .. (label or kw.name) .. "|r: " .. ns.Language.ruleText(kw, n, up) end
-  local text = kw.text or ""
+  -- explication propre à la ressource de la carte (byRes : « Pay N HP » du Warlock)
+  local text = (res and kw.byRes and kw.byRes[res]) or kw.text or ""
   if text:find("%s", 1, true) then
     local L = ns.Language
     local rname = res and L.resources[res] and L.resources[res].name or "resource"

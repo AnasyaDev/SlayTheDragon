@@ -35,6 +35,8 @@ Data\Hunter.lua
 Core\Classes\hunter.lua
 Data\Druid.lua
 Core\Classes\druid.lua
+Data\Warlock.lua
+Core\Classes\warlock.lua
 Data\Talents\common.lua
 Data\Talents\priest.lua
 Data\Talents\warrior.lua
@@ -69,6 +71,7 @@ UI\Art\rogue.lua
 UI\Art\mage.lua
 UI\Art\hunter.lua
 UI\Art\druid.lua
+UI\Art\warlock.lua
 UI\Art\neutral.lua
 UI\Art\talents.lua
 UI\ZoneView.lua
