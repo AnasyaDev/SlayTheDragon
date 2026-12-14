@@ -504,14 +504,15 @@ ns.Classes.warlock = {
   bot = {
     -- un Soul Shard : un peu plus de 1 PV (5 PV de soin au plus, +1 aux DoT posés ensuite)
     resValue = 12,
-    -- notes de départ (≈ 5 + écart / 2), à remplacer par un balayage (sweep=cards class=warlock)
+    -- notes = 5 + écart / 2 au demi-point, bornées à [3, 14] (docs/equilibrage.md) : balayage du 14/12/2026,
+    -- sweep=cards bot=heuristic level=7 zones=0 key=0 maxzone=stranglethorn runs=300 (sans : 90 % ; ± 2 points)
     rating = {
-      unstable_affliction = 7, seed_of_corruption = 7, immolate = 7, chaos_bolt = 7, rain_of_fire = 7,
-      dark_pact = 6.5, shadow_ward = 6.5, haunt = 6.5, conflagrate = 6.5, incinerate = 6.5, death_coil = 6.5,
-      shadowfury = 6.5, summon_darkglare = 6.5, summon_infernal = 6.5, agony = 6, curse_of_exhaustion = 6,
-      demonbolt = 6, summon_imp = 6, summon_voidwalker = 6, soulstone = 6, soul_fire = 6, eradication = 6,
-      hand_of_guldan = 5.5, summon_felguard = 5.5, spell_lock = 5.5, life_tap = 5, soul_swap = 5, soul_rot = 5,
-      soul_link = 4.5, summon_felhunter = 4.5,
+      curse_of_exhaustion = 8.5, unstable_affliction = 7.5, immolate = 7, shadow_ward = 7, dark_pact = 7,
+      death_coil = 7, soulstone = 7, summon_felhunter = 7, summon_voidwalker = 6.5, shadowfury = 6.5,
+      conflagrate = 6, demonbolt = 6, haunt = 6, incinerate = 5.5, seed_of_corruption = 5.5, spell_lock = 5.5,
+      eradication = 5.5, chaos_bolt = 5.5, life_tap = 5.5, summon_imp = 5, summon_infernal = 5, hand_of_guldan = 5,
+      soul_swap = 5, soul_rot = 4.5, summon_darkglare = 4.5, rain_of_fire = 4, agony = 3.5, summon_felguard = 3.5,
+      soul_fire = 3.5, soul_link = 3,
     },
     upgrade = { corruption = 3, shadow_bolt = 2.5, demon_skin = 2, malefic_grasp = 1.5 },
     remove = { demon_skin = 1, shadow_bolt = 1.5 },
