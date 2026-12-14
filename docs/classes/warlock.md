@@ -642,11 +642,9 @@ paiement à DoT, une défense, l'Interrupt, et Malefic (Grasp au départ, Soul R
 ## 10. Interface (en mots ; disposition maquettée à part)
 
 - **Pastille de classe** : nombre de Soul Shards (0 à 5, ou au plafond relevé), plafond visible ; si un reste existe
-  (§ 1.2), « 2/3 HP to next ». Sous la pastille, deux aperçus :
-  - « Siphon Life now: +N », le soin qu'elle rendrait maintenant (après PV max et réduction de soin) ; si une partie
-    est perdue, « (M over max HP) » ;
-  - « After next tick: +M », le soin si l'on attendait le prochain tour ennemi avec les mêmes Soul Shards (DoT après
-    tic, moitié sous Malefic, ennemis tués par leur tic comptés 0). L'écart entre les deux dit ce qu'attendre coûte.
+  (§ 1.2), « 2/3 HP to next ». Le soin que Siphon Life rendrait maintenant (après PV max et réduction de soin) est
+  le seul chiffre affiché, sous son bouton ; son infobulle ne donne que la règle, plus « M over max HP » si une
+  partie est perdue (aucun aperçu « après le prochain tic » : retiré le 14/12/2026, infobulle jugée trop chargée).
 - **Siphon Life** : un emplacement de sort de classe hors de la main (façon pouvoir héroïque), toujours au même
   endroit, cadre distinct des cartes du deck ; son texte affiche le chiffre du moment. Grisée à 0 Soul Shard ou sans
   mana ; elle se rallume dès qu'un paiement redonne un Soul Shard. Disposition à maquetter.

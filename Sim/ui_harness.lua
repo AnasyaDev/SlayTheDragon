@@ -8008,18 +8008,34 @@ do
   end
   local function long(lines)
     for _, l in ipairs(lines) do
-      if (l:find("^Now:") or l:find("^After next tick:") or l:find("over max HP") or l:find("^Not enough")) and #l > 60 then return l end
+      if (l:find("over max HP") or l:find("^Not enough")) and #l > 60 then return l end
     end
+  end
+  -- infobulle allégée : nom, coût, règle (V.spellTextLines), rien d'autre (ni aperçus, ni définitions de mots-clés)
+  local spellDef = Card.def(c.spell)
+  local rule = plainLines(v.spellTextLines(c, spellDef))
+  local kwTexts = {}
+  for _, k in ipairs(W.cardKeywords(spellDef)) do kwTexts[#kwTexts + 1] = H.plain(W.keywordText(k)) end
+  local function extra(t)
+    if t:find("Now:", 1, true) or t:find("After next tick:", 1, true) then return "aperçu" end
+    for _, kt in ipairs(kwTexts) do if t:find(kt, 1, true) then return "mot-clé " .. kt end end
+    return nil
+  end
+  local function ruleOnly(lines)
+    if #lines ~= 2 + #rule then return false end
+    for i = 1, #rule do if lines[2 + i] ~= rule[i] then return false end end
+    return true
   end
   local st = stateOf()
   local tip = table.concat(st.tip, " | ")
   check("lançable (4 Soul Shards, 1 mana, DoT 15) : halo, couleur, coût « 1 », « +15 » vert, aucun autre texte",
     st.glow and not st.grey and not st.ringGrey and st.cost == "1" and not st.red and st.value == "+15" and st.green
     and #st.texts == 2, table.concat(st.texts, ","))
-  check("infobulle lançable : nom, coût, règle, « Now: +15 », « After next tick: +5 », aucune raison, lignes ≤ 60",
+  check("infobulle lançable sans débordement : nom, coût, règle et rien d'autre (ni « Now: », ni « After next tick: », "
+    .. "ni « over max HP », ni mot-clé, ni raison)",
     st.tip[1] == "Siphon Life" and st.tip[2] == "1 mana" and tip:find("heal equal to the DoT", 1, true)
-    and tip:find("Now: +15", 1, true) and tip:find("After next tick: +", 1, true) and not tip:find("Not enough", 1, true)
-    and not long(st.tip), tip)
+    and ruleOnly(st.tip) and not extra(tip) and not tip:find("over max HP", 1, true) and not tip:find("Not enough", 1, true),
+    tip .. " / " .. tostring(extra(tip)))
   -- règle lue en combat (Combat.spellText : talent Soul Siphon) : chiffre changé dans la couleur du moment
   local realText = Combat.spellText
   Combat.spellText = function(cc) return (realText(cc):gsub("up to 5 per", "up to 6 per")) end
@@ -8043,8 +8059,12 @@ do
   v:Render(true)
   st = stateOf()
   tip = table.concat(st.tip, " | ")
-  check("PV pleins : lançable (halo), « +0 » terne, infobulle « 15 over max HP »",
-    st.glow and not st.grey and st.value == "+0" and not st.green and tip:find("15 over max HP", 1, true) and #st.texts == 2, tip)
+  local overTip = {}
+  for i = 1, #st.tip - 2 do overTip[i] = st.tip[i] end
+  check("PV pleins : lançable (halo), « +0 » terne, infobulle = nom, coût, règle, puis « 15 over max HP » seul après "
+    .. "la ligne vide, rien d'autre, lignes ≤ 60",
+    st.glow and not st.grey and st.value == "+0" and not st.green and #st.texts == 2 and ruleOnly(overTip)
+    and st.tip[#st.tip - 1] == " " and st.tip[#st.tip] == "15 over max HP" and not extra(tip) and not long(st.tip), tip)
   stateSnap("warlock-sort-pv-pleins")
 
   -- 5. 0 Soul Shard : grisé, « +0 », « Not enough Soul Shards. » dans l'infobulle seulement

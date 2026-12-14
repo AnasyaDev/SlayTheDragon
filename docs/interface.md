@@ -73,11 +73,11 @@ Contrat complet : `docs/classes.md`. Ce qui change à l'écran :
     dessous (`ns.ClassViews[id].spellPreview(c).value`) : vert s'il est lançable et utile (`good`), terne sinon.
     Clic = `Controller.castSpell` (action `{ "spell", cible }` ; cible = ennemi retenu si le sort vise) ; grisé :
     la raison flashée. Infobulle : nom, coût, règle en combat (`Combat.spellText` : talents, chiffres changés en
-    `W.LIVE_COLOR`), lignes de la classe (`spellPreview(c).lines`), raison s'il
-    est grisé, mots-clés. Événement `spell` : geste du héros, nom du sort flottant.
-  - **Warlock** (`UI/Art/warlock.lua`) : « +N » = soin de Siphon Life maintenant ; infobulle « Now: +N », « After
-    next tick: +M », « N over max HP » ; pastille « 4/5 » (`badgeText`) et « N HP to the next Soul Shard. » s'il y a
-    un reste (`resourceNote`) ; jetons Malefic et DoT d'un ennemi sous Malefic : « Next tick: 30, then DoT 7. » dans
+    `W.LIVE_COLOR`), lignes de la classe (`spellPreview(c).lines`), raison s'il est grisé ; rien d'autre (ni
+    aperçus, ni définitions de mots-clés). Événement `spell` : geste du héros, nom du sort flottant.
+  - **Warlock** (`UI/Art/warlock.lua`) : « +N » = soin de Siphon Life maintenant ; infobulle du bouton : la règle
+    seule, plus « N over max HP » en rouge si le soin déborde des PV max ; pastille « 4/5 » (`badgeText`) et
+    « N HP to the next Soul Shard. » s'il y a un reste (`resourceNote`) ; jetons Malefic et DoT d'un ennemi sous Malefic : « Next tick: 30, then DoT 7. » dans
     l'infobulle (`statusNow`) ; « Apply DoT N » en main au chiffre réel (Soul Shards à la pose, celui que la carte
     gagne en étant payée compris ; `cardText`) en violet clair `W.LIVE_COLOR` (distinct du vert des paliers) ;
     flottants « Soul Shard lost » et « N possible » (soin possible plus grand que le soin rendu). Aperçus du moteur

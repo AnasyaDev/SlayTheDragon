@@ -1698,8 +1698,8 @@ function V.spellTextLines(c, d)
   return out
 end
 
--- Infobulle du sort de classe : nom, coût, règle ; lignes de la classe (spellPreview(c).lines : ce que rend le sort
--- maintenant…) ; raison s'il est grisé ; mots-clés de la règle.
+-- Infobulle du sort de classe, rien d'autre : nom, coût, règle ; lignes de la classe (spellPreview(c).lines :
+-- Warlock, « N over max HP » si le soin déborde) ; raison s'il est grisé. Pas de définitions de mots-clés.
 function V.fillSpellTooltip(tt)
   local c = Controller.combat()
   local si = Controller.spellInfo()
@@ -1715,9 +1715,6 @@ function V.fillSpellTooltip(tt)
   if #lines > 0 or not si.castable then tt:AddLine(" ") end
   if #lines > 0 then W.addNowLines(tt, lines) end
   if not si.castable then tt:AddLine(Controller.reasonText(si.why, d), 1, 0.3, 0.3, true) end
-  local kws = W.cardKeywords(d)
-  if #kws > 0 then tt:AddLine(" ") end
-  for i = 1, #kws do tt:AddLine(W.keywordText(kws[i]), 0.85, 0.85, 0.85, true) end
 end
 
 function V:RenderPips(class, n, color)
