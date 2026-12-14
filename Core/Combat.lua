@@ -338,6 +338,7 @@ function Combat.collectHooks(c, deck)
   for _, id in ipairs(c.affixes or {}) do addHookNames(hk, ns.Affixes[id] and ns.Affixes[id].hooks) end
   for _, t in ipairs(c.talents or {}) do addHookNames(hk, ns.Talent.hooks(c.class, t)) end
   for _, card in ipairs(deck or {}) do cardHookNames(hk, card.id) end
+  if c.spell then cardHookNames(hk, c.spell.id) end
   return hk
 end
 
@@ -453,10 +454,10 @@ function Combat.cardRes(c, d, commit)
   return c.player.res or 0
 end
 
--- Surge : dépense toute la ressource ; renvoie le montant dépensé.
-function Combat.surge(c)
-  local n = c.player.res or 0
-  if n > 0 then Combat.gainRes(c, -n, "surge") end
+-- Surge : dépense toute la ressource, moins keep (facultatif : laissée, Soul Link) ; renvoie le montant dépensé.
+function Combat.surge(c, keep)
+  local n = (c.player.res or 0) - (keep or 0)
+  if n > 0 then Combat.gainRes(c, -n, "surge") else n = 0 end
   return n
 end
 
@@ -656,20 +657,25 @@ end
 -- Déclenche le DoT de l'unité : dégâts égaux à sa valeur (sans Absorb), puis baisse (crochet
 -- « dotDecay »). Appelé au début du tour du porteur, et tout de suite par une carte (Envenom :
 -- « trigger the target's DoT »). Renvoie les dégâts. Toujours un effet à part (genre « dot »).
+-- Tic du DoT (début du tour du porteur, effet « tickDot ») : dégâts = crochet « dotTick » (unit, DoT ;
+-- défaut le DoT : Malefic du Warlock le double), puis DoT restant = crochet « dotLeft » (unit, DoT ; nil par
+-- défaut = DoT − « dotDecay » ; Malefic : la moitié, sans consulter dotDecay). Renvoie les dégâts du tic.
 function Combat.tickDot(c, unit)
   local pain = unit.st.pain
   if not pain or pain <= 0 or unit.dead then return 0 end
   local tok = fxBegin(c, "dot", true)
   local k0, a0 = c.hitKind, c.hitAll
   c.hitKind, c.hitAll = "dot", true
-  if not c.quiet then log(c, { t = "tick", unit = uref(unit), id = "pain", n = pain }) end
-  Combat.dealDamage(c, nil, unit, pain, true)
+  local dmg = zmodify(c, "dotTick", pain, unit, pain)
+  if not c.quiet then log(c, { t = "tick", unit = uref(unit), id = "pain", n = dmg }) end
+  Combat.dealDamage(c, nil, unit, dmg, true)
   c.hitKind, c.hitAll = k0, a0
-  local left = pain - Combat.modify(c, "dotDecay", 1, unit)
+  local left = zmodify(c, "dotLeft", nil, unit, pain)
+  if left == nil then left = pain - Combat.modify(c, "dotDecay", 1, unit) end
   if left > 0 then unit.st.pain = left else unit.st.pain = nil end
-  if not c.result then Combat.fire(c, "onDotTick", unit, pain) end
+  if not c.result then Combat.fire(c, "onDotTick", unit, dmg) end
   fxEnd(c, tok)
-  return pain
+  return dmg
 end
 
 local function tickPeriodic(c, unit)
@@ -2008,6 +2014,89 @@ function Combat.launchTrap(c, inst, e, spent)
   if not c.result then Combat.fire(c, "onTrapTriggered", inst, e, "launch") end
 end
 
+---------------------------------------------------------------------------
+-- Sort de classe (classDef.classSpell ; Siphon Life du Warlock, docs/classes/warlock.md § 1.3)
+---------------------------------------------------------------------------
+-- Une fiche de carte (ns.Cards : nom, cost, school, text, effects, minRes, target) lancée depuis un emplacement
+-- à part, hors de la main : c.spell = son instance, créée par Combat.new, jamais dans une pile (main, pioche,
+-- défausse, épuisées, deck). Lancer le sort n'est PAS jouer une carte : ni compteurs du tour, ni « beforeCard »,
+-- « onCardCommitted », « onCardPlayed », « replay », ni Cast, recharge ou Exhaust ; le sort reste en place et se
+-- relance tant que mana et ressource suffisent. Coût : 0 pendant le tour gratuit, sinon crochet « spellCost »
+-- (d, inst ; le crochet « cost » des cartes n'est pas consulté : ses règles parlent de cartes jouées).
+-- Notification « onClassSpell » (inst, ctx) après la résolution. ctx.spell = vrai.
+
+function Combat.spellCost(c)
+  local inst = c.spell
+  if not inst then return 0 end
+  if c.player.flags.freeTurnActive then return 0 end
+  local d = Card.def(inst)
+  return max(0, zmodify(c, "spellCost", d.cost or 0, d, inst))
+end
+
+-- false, raison : "phase", "spell" (pas de sort de classe), "mana", "resource", "condition".
+function Combat.canCastSpell(c)
+  if c.phase ~= "player" or c.result then return false, "phase" end
+  local inst = c.spell
+  if not inst then return false, "spell" end
+  local d = Card.def(inst)
+  if Combat.spellCost(c) > c.player.mana then return false, "mana" end
+  if d.minRes and Combat.cardRes(c, d) < d.minRes then return false, "resource" end
+  if d.canPlay and not d.canPlay(c, inst) then return false, "condition" end
+  return true
+end
+
+-- Lancers légaux : liste de { indexCible|nil } (vide sans sort ou s'il n'est pas lançable).
+function Combat.legalSpells(c)
+  local list = {}
+  if not c.spell or not Combat.canCastSpell(c) then return list end
+  if Card.def(c.spell).target == "enemy" then
+    for j = 1, #c.enemies do
+      if not c.enemies[j].dead then list[#list + 1] = { j } end
+    end
+  else
+    list[1] = {}
+  end
+  return list
+end
+
+local castSpellBody
+function Combat.castSpell(c, tIdx)
+  local ok, why = Combat.canCastSpell(c)
+  if not ok then return false, why end
+  local tok = fxBegin(c, "spell")
+  local r1, r2 = castSpellBody(c, tIdx)
+  fxEnd(c, tok)
+  return r1, r2
+end
+
+castSpellBody = function(c, tIdx)
+  local inst = c.spell
+  local d = Card.def(inst)
+  local target
+  if d.target == "enemy" then
+    target = c.enemies[tIdx or 0]
+    if not target or target.dead then return false, "target" end
+  end
+  local cost = Combat.spellCost(c)
+  c.player.mana = c.player.mana - cost
+  Combat.zstat(c, "classSpells")
+  if not c.quiet then log(c, { t = "spell", card = inst.uid, id = inst.id, target = target and target.uid, cost = cost }) end
+  local ctx = { card = inst, def = d, target = target, dealt = false, hits = 0, cast = false, spent = false, spell = true }
+  local outerCtx = c.cardCtx
+  c.cardCtx = ctx
+  local effects = d.effects
+  for i = 1, #effects do
+    local e = effects[i]
+    local h = ns.Effects[e[1]]
+    if not h then error(inst.id .. ": unknown effect " .. tostring(e[1])) end
+    if not e.cond or Combat.test(c, ctx, e.cond, ctx.target) then h(c, ctx, e) end
+    if c.result then break end
+  end
+  c.cardCtx = outerCtx
+  if not c.result then Combat.fire(c, "onClassSpell", inst, ctx) end
+  return true
+end
+
 local function resolveOne(c, cast)
   local target
   if Card.def(cast.card).target == "enemy" then
@@ -2503,6 +2592,13 @@ function Combat.new(opts)
         starters[#starters + 1] = src
       end
     end
+  end
+  -- sort de classe (classDef.classSpell : Siphon Life du Warlock) : instance hors de toute pile, créée après
+  -- le deck (mêmes uids pour les cartes du deck)
+  local spellId = ns.Classes[class].classSpell
+  if spellId then
+    c.spell = Card.new(spellId, false, c.nextUid)
+    c.nextUid = c.nextUid + 1
   end
   Rng.shuffle(c.rng.draw, c.draw)
   -- règles de zone : liste et états posés avant l'arrivée des ennemis (leurs crochets peuvent déjà

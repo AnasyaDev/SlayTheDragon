@@ -112,8 +112,10 @@ Effects.demence = Effects.res -- ancien nom (Démence du Prêtre)
 -- { "surge" } : « Surge: … » dépense toute la ressource ; ctx.surge = montant (per = { k, "surge" }).
 -- Crochet modify "surge" (c, src, n, ctx) : montant compté par les effets d'un Surge qui a dépensé
 -- quelque chose (Anathema) ; la ressource réellement dépensée ne change pas.
+-- Crochet « surgeKeep » (ctx ; 0 par défaut) : ressource laissée par la Surge, hors du montant dépensé
+-- (Soul Link du Warlock).
 Effects.surge = function(c, ctx, e)
-  local n = Combat.surge(c)
+  local n = Combat.surge(c, Combat.zmodify(c, "surgeKeep", 0, ctx))
   ctx.surge = (ctx.surge or 0) + (n > 0 and Combat.modify(c, "surge", n, ctx) or 0)
   if n > 0 then Combat.fire(c, "onSurge", n, ctx) end
 end
@@ -177,6 +179,19 @@ Effects.tickDot = function(c, ctx, e)
   local list = e.all and Combat.aliveEnemies(c) or { ctx.target }
   for i = 1, #list do
     if list[i] and not list[i].dead then Combat.tickDot(c, list[i]) end
+    if c.result then return end
+  end
+end
+
+-- { "copyDot" } : le DoT de la cible est posé tel quel sur chaque autre ennemi vivant (Soul Swap du Warlock) ;
+-- une copie, pas une pose de carte : ni crochet « apply », ni bonus. Rien si la cible n'a pas de DoT.
+Effects.copyDot = function(c, ctx, e)
+  local t = ctx.target
+  local n = t and not t.dead and t.st.pain or 0
+  if n <= 0 then return end
+  local list = Combat.aliveEnemies(c)
+  for i = 1, #list do
+    if list[i] ~= t then Combat.applyStatus(c, list[i], "pain", n) end
     if c.result then return end
   end
 end

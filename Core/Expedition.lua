@@ -1727,6 +1727,10 @@ H.combat = {
     if not Combat.usePotion then return false, "potions" end
     return afterCombatAction(exp, Combat.usePotion(exp.combat, a[2], a[3]))
   end,
+  -- sort de classe (Combat.castSpell) : a[2] = index de la cible s'il vise
+  spell = function(exp, a)
+    return afterCombatAction(exp, Combat.castSpell(exp.combat, a[2]))
+  end,
 }
 
 H.reward = {
@@ -1981,6 +1985,11 @@ function X.choices(exp)
     local plays = Combat.legalPlays(c)
     -- quatrième champ "nospend" : carte « Spend N » jouée sans dépenser (choix du joueur)
     for i = 1, #plays do add({ "play", plays[i][1], plays[i][2], plays[i][3] and "nospend" or nil }) end
+    -- sort de classe (classDef.classSpell : Siphon Life), hors de la main
+    if c.spell then
+      local spells = Combat.legalSpells(c)
+      for i = 1, #spells do add({ "spell", spells[i][1] }) end
+    end
     local pots = c.player.potions
     if Combat.usePotion and pots then
       for s = 1, #pots do
