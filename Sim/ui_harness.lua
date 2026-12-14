@@ -12552,7 +12552,40 @@ do
   snap("uedr-heart-of-the-wild", true)
 end
 
-print("UEL épiques en deux lignes au plus : les 42 (base, améliorée) mesurées par la mise en page, mots de règle et leur à-côté, planche")
+print("UEWL Warlock, cartes épiques : jeton de l'épique (Master Demonologist : Absorb de fin de tour), une ligne pour chacune des sept")
+do
+  local e = freshRun(SEED, "combat")
+  H.settle()
+  local ns = H.ns
+  local Card = ns.Card
+  -- combat du Priest converti en combat du Warlock, démon en jeu, 2 Soul Shards, épique Master Demonologist
+  local c = e.combat
+  e.class, c.class = "warlock", "warlock"
+  c.cls, c.hk = {}, nil
+  ns.ClassRules.warlock.init(c, c.cls)
+  c.player.res, c.player.cast = 2, nil
+  c.player.powers[#c.player.powers + 1] = Card.new("summon_imp", false, 9101)
+  c.epic = { id = "master_demonologist", up = false, uid = 9990 }
+  local v = V()
+  v:Render(true)
+  H.settle()
+  local tok, now, count = H.heroToken(v, "epic")
+  check("jeton de Master Demonologist : « End of turn: +5 Absorb » au survol, « +5 » sur l'icône",
+    tok and now == "End of turn: +5 Absorb" and count == "+5", tostring(now) .. " / " .. tostring(count))
+  local missing = {}
+  for _, id in ipairs({ "soul_leech", "pandemic", "demonic_empowerment", "fire_and_brimstone", "dark_harvest",
+    "master_demonologist", "dark_soul" }) do
+    for k = 0, 3 do
+      c.epic = { id = id, up = Card.upValue(k), uid = 9990 }
+      if not ns.Art.warlockEpicText(c) then missing[#missing + 1] = id .. Card.suffix(k) end
+    end
+  end
+  c.epic = { id = "master_demonologist", up = false, uid = 9990 }
+  check("ligne de l'épique : un texte pour chacune des sept épiques, à chaque palier", #missing == 0, table.concat(missing, ","))
+  snap("uewl-master-demonologist", true)
+end
+
+print("UEL épiques en deux lignes au plus : les 49 (base, améliorée) mesurées par la mise en page, mots de règle et leur à-côté, planche")
 do
   H.boot(nil)
   H.slash("")
@@ -12561,7 +12594,7 @@ do
   local function plain(t)
     return (tostring(t or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", W.HOURGLASS_CHAR))
   end
-  local CLASSES = { priest = 1, warrior = 2, mage = 3, rogue = 4, hunter = 5, druid = 6 }
+  local CLASSES = { priest = 1, warrior = 2, mage = 3, rogue = 4, hunter = 5, druid = 6, warlock = 7 }
   local ids = {}
   for id, d in pairs(ns.Cards) do
     if d.rarity == "epic" and d.zone and not d.variant and CLASSES[d.class] then ids[#ids + 1] = id end
@@ -12571,7 +12604,7 @@ do
     if A.class ~= B.class then return CLASSES[A.class] < CLASSES[B.class] end
     return a < b
   end)
-  check("42 épiques de classe (7 par classe)", #ids == 42, #ids)
+  check("49 épiques de classe (7 par classe)", #ids == 49, #ids)
   -- 1. lignes du texte tel que la carte le rend (W.cardMaxLines : 2), palier 8,5 ou plus, jamais tronqué ; chaque
   -- palier écrit (+1 à +3)
   local card = W.card(UI().content)
@@ -12593,7 +12626,7 @@ do
   local ds = {}
   for _, s in ipairs(W.BODY_SIZES) do if dist[s] then ds[#ds + 1] = s .. " → " .. dist[s] end end
   print("      paliers des 70 faces : " .. table.concat(ds, ", "))
-  check(("textes des 42 épiques (base, améliorée) : %d lignes au plus, palier %s ou plus, en clauses, rien de tronqué")
+  check(("textes des 49 épiques (base, améliorée) : %d lignes au plus, palier %s ou plus, en clauses, rien de tronqué")
     :format(W.EPIC_LINES, tostring(W.EPIC_FLOOR)), #bad == 0, table.concat(bad, " ; "))
   -- témoin : sans la limite, Deflection prendrait trois lignes à 10 (le texte du joueur, « Each Parry gained: »)
   local paras = W.cardParagraphs(W.cardBody(Card.defById("deflection")), "clauses")
