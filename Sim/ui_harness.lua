@@ -8020,6 +8020,14 @@ do
     st.tip[1] == "Siphon Life" and st.tip[2] == "1 mana" and tip:find("heal equal to the DoT", 1, true)
     and tip:find("Now: +15", 1, true) and tip:find("After next tick: +", 1, true) and not tip:find("Not enough", 1, true)
     and not long(st.tip), tip)
+  -- règle lue en combat (Combat.spellText : talent Soul Siphon) : chiffre changé dans la couleur du moment
+  local realText = Combat.spellText
+  Combat.spellText = function(cc) return (realText(cc):gsub("up to 5 per", "up to 6 per")) end
+  local raw = table.concat(H.hover(b), " | ")
+  Combat.spellText = realText
+  check("infobulle : règle de Combat.spellText (« up to 6 per Soul Shard », 6 en violet clair)",
+    H.plain(raw):find("up to 6 per Soul Shard", 1, true) and raw:find(W.colorize("6", W.LIVE_COLOR), 1, true) ~= nil
+    and H.plain(table.concat(stateOf().tip, " | ")):find(H.plain(realText(c)), 1, true) ~= nil, H.plain(raw))
   local function stateSnap(name)
     H.advance(1) -- crans posés (fondu et éclat finis)
     snap(name, true)

@@ -1686,6 +1686,18 @@ function V:RenderSpell()
   b:Show()
 end
 
+-- Règle du sort de classe en combat, une ligne par clause : Combat.spellText(c) (texte changé par les talents), les
+-- chiffres qui diffèrent de la fiche en W.LIVE_COLOR (W.cardBody), sablier en icône.
+function V.spellTextLines(c, d)
+  local text = Combat.spellText and Combat.spellText(c) or d.text
+  local live = text and text ~= d.text and setmetatable({ text = text }, { __index = d }) or nil
+  local out = {}
+  for l in (W.cardBody(live or d, nil, nil, live and d or nil) .. "\n"):gmatch("(.-)\n") do
+    if l ~= "" then out[#out + 1] = W.inlineIcons((l:gsub("\194\160", " ")), 12) end
+  end
+  return out
+end
+
 -- Infobulle du sort de classe : nom, coût, règle ; lignes de la classe (spellPreview(c).lines : ce que rend le sort
 -- maintenant…) ; raison s'il est grisé ; mots-clés de la règle.
 function V.fillSpellTooltip(tt)
@@ -1695,7 +1707,8 @@ function V.fillSpellTooltip(tt)
   local d = si.def
   tt:AddLine(d.name, 1, 1, 1)
   tt:AddLine(si.cost .. " mana", 0.4, 0.6, 1)
-  for _, l in ipairs(W.cardTextLines(d)) do tt:AddLine(l, 1, 1, 1, true) end
+  -- règle en combat (Combat.spellText : talents, « up to 6 per Soul Shard ») ; chiffres changés en W.LIVE_COLOR
+  for _, l in ipairs(V.spellTextLines(c, d)) do tt:AddLine(l, 1, 1, 1, true) end
   local cv = ns.ClassViews and ns.ClassViews[c.class or "priest"]
   local pv = cv and cv.spellPreview and cv.spellPreview(c) or nil
   local lines = pv and pv.lines or {}

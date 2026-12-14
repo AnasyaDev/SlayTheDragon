@@ -72,7 +72,8 @@ Contrat complet : `docs/classes.md`. Ce qui change à l'écran :
     droit, rouge sans assez de mana ; grisé (icône et anneau désaturés, sans halo) sinon. **Un seul chiffre**
     dessous (`ns.ClassViews[id].spellPreview(c).value`) : vert s'il est lançable et utile (`good`), terne sinon.
     Clic = `Controller.castSpell` (action `{ "spell", cible }` ; cible = ennemi retenu si le sort vise) ; grisé :
-    la raison flashée. Infobulle : nom, coût, règle, lignes de la classe (`spellPreview(c).lines`), raison s'il
+    la raison flashée. Infobulle : nom, coût, règle en combat (`Combat.spellText` : talents, chiffres changés en
+    `W.LIVE_COLOR`), lignes de la classe (`spellPreview(c).lines`), raison s'il
     est grisé, mots-clés. Événement `spell` : geste du héros, nom du sort flottant.
   - **Warlock** (`UI/Art/warlock.lua`) : « +N » = soin de Siphon Life maintenant ; infobulle « Now: +N », « After
     next tick: +M », « N over max HP » ; pastille « 4/5 » (`badgeText`) et « N HP to the next Soul Shard. » s'il y a
