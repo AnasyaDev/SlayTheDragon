@@ -101,7 +101,8 @@ end
 function Meta.classContent(class, level)
   local cards, relics = {}, {}
   for id, d in pairs(ns.Cards) do
-    if d.class == class and not d.zone and not d.variant and (not level or Meta.unlockLevel(d) == level) then
+    if d.class == class and not d.zone and not d.variant and not d.classSpell
+        and (not level or Meta.unlockLevel(d) == level) then
       cards[#cards + 1] = id
     end
   end

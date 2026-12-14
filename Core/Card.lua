@@ -59,7 +59,8 @@ function Card.canUp(id, up)
 end
 
 -- Fiche effective d'une carte à un palier (valeur up : false, true, 1..3). Champs ajoutés : plus = palier
--- (0..3), isUp = true dès le palier 1 ; nom suivi de Card.suffix. Un palier non écrit est une erreur.
+-- (0..3), isUp = true dès le palier 1 ; nom suivi de Card.suffix. Un palier non écrit est une erreur, sauf
+-- pour un sort de classe (classSpell : Siphon Life, jamais amélioré) : sa fiche de base à tout palier.
 -- Cache par palier puis par id (aucune chaîne construite à chaque appel : appelé des millions de fois par
 -- les crochets en simulation).
 function Card.defById(id, up)
@@ -70,6 +71,7 @@ function Card.defById(id, up)
   if d then return d end
   local base = ns.Cards[id]
   if not base then error("unknown card: " .. tostring(id)) end
+  if base.classSpell then n = 0 end -- (mise en cache sous le palier demandé)
   d = {}
   for k, v in pairs(base) do
     if k ~= "up" and k ~= "up2" and k ~= "up3" then d[k] = v end
