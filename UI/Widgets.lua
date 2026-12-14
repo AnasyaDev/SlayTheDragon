@@ -2146,6 +2146,8 @@ function W.tokenRow(parent, maxN, width, size, opts)
       if info.status then
         local Ctl = ns.Controller
         W.addStatusLines(tt, info.status, info.n, Ctl and Ctl.combat and Ctl.combat())
+        -- ligne calculée pour cette unité (vue de classe : prochain tic sous Malefic)
+        if info.now then W.addNowLines(tt, info.now) end
       elseif inst then W.fillCardTooltip(tt, inst.id, inst.up, { full = true, now = info.now })
       else
         if info.title then tt:AddLine(info.title, 1, 0.82, 0) end
@@ -2448,9 +2450,13 @@ local function changedNumbers(text, baseText)
 end
 W.changedNumbers = changedNumbers
 
-function W.cardBody(d, base, spendOff)
+-- live (facultatif) : fiche dont d récrit les chiffres en combat (d = copie de live au texte réel, opts.liveText
+-- de W.card) : chiffres qui diffèrent de live dans la couleur des valeurs du moment (W.LIVE_COLOR), avant le vert
+-- des paliers.
+function W.cardBody(d, base, spendOff, live)
   local text = stripPlateWords(d)
   local changed = base and changedNumbers(text, stripPlateWords(base)) or {}
+  local now = live and changedNumbers(text, stripPlateWords(live)) or {}
   -- (ligne d'état : le verbe et le nom de l'état peuvent se couper, coupure de second choix de la
   -- mise en page, W.clauseGroups ; plus d'insécable entre eux)
   -- un nom d'état insécable avec son nombre (« DoT 5 », « Sundered 2 ⌛ ») ; « to all » insécable
@@ -2465,6 +2471,7 @@ function W.cardBody(d, base, spendOff)
   local i = 0
   text = text:gsub("%d+", function(n)
     i = i + 1
+    if now[i] then return W.colorize(n, W.LIVE_COLOR) end
     if changed[i] then return W.colorize(n, C.upGreen) end
     return W.colorize(n, C.white)
   end)
@@ -3534,6 +3541,9 @@ end
 -- Marge du visuel autour du corps (fraction de la largeur) : contient le halo (0,215), la languette
 -- de coût, le ruban, la plaque du bas et l'étiquette de prix (jusqu'à 0,29 sous le corps).
 local CARD_MARGIN = 0.3
+-- goutte du coût en PV : rayon, centre (décalage depuis le haut du corps), rouge, liseré
+W.PAY_R, W.PAY_AT = 8.5, { 24, 18 }
+W.PAY_RED, W.PAY_EDGE = { 0.80, 0.08, 0.10 }, { 0.25, 0.02, 0.03 }
 W.CARD_MARGIN = CARD_MARGIN
 
 function W.card(parent)
@@ -3595,6 +3605,29 @@ function W.card(parent)
   b.markIcon:SetSize(0.2 * CW, 0.2 * CW)
   b.markIcon:SetPoint("CENTER", b.bg, "TOPRIGHT", -0.06 * CW, -0.06 * CW)
   b.markIcon:Hide()
+  -- goutte rouge du coût en PV (« Pay N HP. », toute classe) : disque et pointe vers le haut, liseré sombre, chiffre ;
+  -- centre en haut du corps décalé de PAY_AT (maquette du Warlock validée le 14/12/2026), cachée sans coût en PV
+  do
+    local R, at = W.PAY_R, W.PAY_AT
+    local red, edge = W.PAY_RED, W.PAY_EDGE
+    local tipY = at[2] + R / math.sqrt(2)
+    local function part(kind, sub, col, size, y)
+      local t = kind == "disc" and W.disc(face, "ARTWORK", sub, col, 1) or W.rect(face, "ARTWORK", sub, col, 1)
+      t:SetSize(size, size)
+      t:SetPoint("CENTER", org, "TOP", at[1], y)
+      if kind == "tip" and t.SetRotation then t:SetRotation(math.pi / 4) end
+      t:Hide()
+      return t
+    end
+    b.payDrop = {
+      part("disc", 4, edge, 2 * R + 3, at[2]), part("tip", 4, edge, R + 2.2, tipY + 0.6),
+      part("disc", 5, red, 2 * R, at[2]), part("tip", 5, red, R, tipY),
+    }
+    b.payText = W.label(face, "heavy", 12, C.text, "OVERLAY")
+    b.payText:SetPoint("CENTER", org, "TOP", at[1], at[2] + 0.5)
+    b.payText:Hide()
+    b.payDrop[#b.payDrop + 1] = b.payText
+  end
 
   -- textes
   b.name = W.label(face, "bold", 10, C.text, "OVERLAY")
@@ -3654,8 +3687,10 @@ function W.card(parent)
     self.name:SetTextColor(nc[1], nc[2], nc[3])
     -- médaillon
     W.setIcon(self.icon, W.cardArt(id), "card:" .. id)
-    -- texte : zone utile du panneau, relevée au-dessus de la plaque de raison si elle y mord
-    local text = W.cardBody(d, base, opts.spendOff)
+    -- texte : zone utile du panneau, relevée au-dessus de la plaque de raison si elle y mord ; chiffres du moment
+    -- (opts.liveText : DoT du Warlock avec ses Soul Shards) dans leur couleur
+    local live = opts.liveText and opts.liveText ~= d.text and setmetatable({ text = opts.liveText }, { __index = d }) or nil
+    local text = W.cardBody(live or d, base, opts.spendOff, live and d or nil)
     local bottom = TZ.bottom * CW
     local reasonH
     if dim and opts.reason then
@@ -3737,6 +3772,15 @@ function W.card(parent)
       self.gem:Show()
     else
       self.gem:Hide()
+    end
+    -- coût en PV (« Pay N HP. ») : goutte rouge près du coût en mana ; coût réel en combat (opts.payHp,
+    -- Combat.payHpOf), sinon celui de la fiche
+    local pay = opts.payHp or d.payHp or 0
+    if pay > 0 then
+      self.payText:SetText(tostring(pay))
+      for _, t in ipairs(self.payDrop) do t:Show() end
+    else
+      for _, t in ipairs(self.payDrop) do t:Hide() end
     end
     -- coût ; épique : sans coût, languette violette marquée « Epic »
     local cost = opts.cost or d.cost
@@ -3890,6 +3934,9 @@ function W.epicHint()
 end
 W.EPIC_MARK_COLOR = { 0.95, 0.88, 1 } -- « Epic » sur la languette violette (à la place du coût)
 W.INSTANT_COLOR = { 0.45, 0.85, 1 }
+-- chiffre du moment d'une carte en main (W.cardBody, opts.liveText : DoT du Warlock avec ses Soul Shards) : violet
+-- clair, distinct du vert des paliers, de l'or des mots-clés et du bleu d'Instant
+W.LIVE_COLOR = { 0.86, 0.66, 1 }
 W.INSTANT_RIM_COLOR = { 0.35, 0.8, 1, 1 }
 W.KEEP_RIM_COLOR = { 1, 0.9, 0.55, 0.9 }
 W.INSTANT_HINT = "|cff73d9ffInstant|r: this Cast resolves at once."

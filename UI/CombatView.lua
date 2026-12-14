@@ -28,6 +28,15 @@ local DRAW_PILE = { 45, 554 }            -- piles : cases de 36 et libellé dess
 local DISCARD_PILE = { 95, 554 }
 local EXHAUST_PILE = { 145, 554 }
 local MANA_X, MANA_Y = 76, 466           -- anneau de mana (76) ; libellé « Mana » dessous
+-- Colonne de gauche (centres, coordonnées du contenu). Classe à sort de classe (classDef.classSpell : Siphon Life
+-- du Warlock ; maquette C1 validée par le joueur le 14/12/2026) : orbe de mana décalée à gauche (pastille et crans
+-- la suivent), bouton rond du sort à sa droite, piles en ligne en bas. Sans sort : la colonne d'avant, inchangée.
+local COLUMN = {
+  base = { mana = { MANA_X, MANA_Y }, draw = DRAW_PILE, discard = DISCARD_PILE, exhaust = EXHAUST_PILE },
+  spell = { mana = { 52, 466 }, draw = { 30, 568 }, discard = { 80, 568 }, exhaust = { 130, 568 }, spell = { 145, 466 } },
+}
+local SPELL_BTN, SPELL_GEM = 70, 26      -- bouton du sort de classe, pastille de coût sur son coin haut droit
+V.COLUMN, V.SPELL_BTN, V.SPELL_GEM = COLUMN, SPELL_BTN, SPELL_GEM
 local COOLDOWN_X, COOLDOWN_Y = 940, 467  -- recharges (cases de 46)
 -- Crans de la ressource : gemmes de PIP unités en arc autour de l'anneau de mana (rayon PIP_R depuis
 -- son centre), du flanc droit sous la pastille (PIP_A0 degrés, 0 = à droite, sens horaire) vers le bas,
@@ -404,6 +413,45 @@ local function pile(self, parent, cx, cy, key, label, short, entry, level)
   W.tooltip(b, function(tt) V.fillPileTooltip(tt, key, label) end, "ANCHOR_RIGHT")
   return b
 end
+
+-- Emplacement du sort de classe (façon pouvoir héroïque ; classDef.classSpell, présent seulement pour une classe
+-- qui en déclare un) : médaillon à anneau doré, icône du sort, halo doré quand il est lançable ; pastille de coût
+-- en mana sur le coin haut droit (rouge sans assez de mana) ; grisé (icône et anneau désaturés, sans halo) sinon.
+-- Dessous, UN seul chiffre : celui que la classe fournit (ns.ClassViews[classe].spellPreview(c).value), vert s'il
+-- est lançable et utile, terne sinon ; tout le reste dans l'infobulle. Régions du bouton seulement (aucun cadre
+-- enfant). Clic = lancer (sur l'ennemi retenu si le sort vise).
+local function spellButton(self, parent, level)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(SPELL_BTN, SPELL_BTN)
+  b:SetFrameLevel(level)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  b.glow = W.skin(b, "glow_round", "BACKGROUND", 0)
+  if b.glow.SetBlendMode then b.glow:SetBlendMode("ADD") end
+  b.glow:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
+  b.glow:SetSize(SPELL_BTN * 1.45, SPELL_BTN * 1.45)
+  b.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.glow:Hide()
+  W.medallionOn(b, SPELL_BTN)
+  -- survol : anneau éclairé (copie additive), sans grossir
+  b.light = W.lightLayer(W.wow(b, "ring_large", "ARTWORK", 2))
+  b.light:SetAllPoints()
+  b.gemRing = W.wow(b, "ring_small", "ARTWORK", 4)
+  b.gemRing:SetSize(SPELL_GEM, SPELL_GEM)
+  b.gemRing:SetPoint("CENTER", b, "TOPRIGHT", -9, -9)
+  b.gemFill = W.disc(b, "ARTWORK", 3, C.gem, 1)
+  b.gemFill:SetPoint("TOPLEFT", b.gemRing, "TOPLEFT", 3, -3)
+  b.gemFill:SetPoint("BOTTOMRIGHT", b.gemRing, "BOTTOMRIGHT", -3, 3)
+  b.cost = W.label(b, "heavy", 14, C.costText, "OVERLAY")
+  b.cost:SetPoint("CENTER", b.gemRing, "CENTER", 0, 1)
+  b.value = W.label(b, "heavy", 17, C.healGreen, "OVERLAY")
+  b.value:SetPoint("TOP", b, "BOTTOM", 0, 1)
+  b.value:SetWordWrap(false)
+  W.hoverable(b, { paint = function(f, h) f.light:SetAlpha(W.LIGHT_ADD * 1.5 * h) end })
+  b:SetScript("OnClick", function(_, button) V:CastSpell(button) end)
+  W.tooltip(b, function(tt) V.fillSpellTooltip(tt) end, "ANCHOR_RIGHT")
+  b:Hide()
+  return b
+end
 -- Cadre d'unité du héros (direction B) : UI-HUD-UnitFrame-Player, portrait dans l'anneau, nom, barre de
 -- vie, Absorption dans le logement bas ; états (auras) dessous. Position : coin haut gauche du décor.
 local HERO_FRAME_X, HERO_FRAME_Y, HERO_K = 12, 42, 0.735
@@ -640,6 +688,10 @@ function V:Build(parent)
   self.exhaustPile = pile(self, parent, EXHAUST_PILE[1], EXHAUST_PILE[2], "exhaust", "Exhausted", "Exhaust",
     Art.ui.remove, hz:GetFrameLevel() + 1)
   self.exhaustPile:Hide()
+  -- sort de classe (caché sans sort) ; colonne de gauche posée par V:LayoutColumn
+  self.spellBtn = spellButton(self, parent, hz:GetFrameLevel() + 3)
+  self.column = nil
+  self:LayoutColumn(false)
 
   -- Recharges (cases de barre d'action : icône grisée, tours restants) et fin du tour ---------------
   self.cdCards = {}
@@ -1355,6 +1407,14 @@ function V:RenderEnemies(full)
       s.hp:Set(e.hp, e.maxHp)
       s.block:Set(e.block, e.maxHp)
       s.stList = (e.dead and not s.dying) and {} or W.unitStatuses(e)
+      -- ligne calculée pour cet ennemi dans l'infobulle d'un état (ns.ClassViews[classe].statusNow(c, e, id) :
+      -- prochain tic sous Malefic du Warlock) ; rien d'écrit sur la scène
+      local cvs = ns.ClassViews and ns.ClassViews[c.class or "priest"]
+      if cvs and cvs.statusNow and not e.dead then
+        for _, it in ipairs(s.stList) do
+          if it.info and it.info.status then it.info.now = cvs.statusNow(c, e, it.info.status) end
+        end
+      end
     end
     if not self.frozen or e.dead then self:RenderIntent(s, e) end
     self:RenderEnemyInfo(s, e)
@@ -1442,6 +1502,9 @@ function V:RenderPlayer(full)
   else
     self.cast:Hide()
   end
+  -- colonne de gauche selon le sort de classe, puis son bouton
+  self:LayoutColumn(c.spell ~= nil)
+  self:RenderSpell()
   -- mana : chiffre et maximum dans l'anneau doré
   local maxMana = Controller.maxMana()
   self.mana.text:SetText(tostring(p.mana))
@@ -1467,7 +1530,15 @@ function V:RenderPlayer(full)
     end
   end
   local dem = p.res or 0
-  res.text:SetText((dem > 0 or not badge) and tostring(dem) or "")
+  -- texte propre à la classe (ns.ClassViews[classe].badgeText(c) : « 4/5 » des Soul Shards), ajusté à la pastille
+  local btxt = dem > 0 and cvb and cvb.badgeText and cvb.badgeText(c) or nil
+  if btxt then
+    W.fitText(res.text, btxt, 15, 30, 10)
+    res._fitted = true
+  else
+    if res._fitted then W.setSize(res.text, 15) res._fitted = nil end
+    res.text:SetText((dem > 0 or not badge) and tostring(dem) or "")
+  end
   if dem > 0 or (badge and badge.always) then res:Show() else res:Hide() end
   self:RenderPips(class, dem, badge and badge.color)
   -- zone libre de la classe
@@ -1544,17 +1615,96 @@ end
 -- Pose des crans pour un plafond cap : un arc jusqu'à PIPS_ROW, deux au-delà (voir PIPS_ROW).
 function V.layoutPips(pips, cap)
   local inner = cap <= PIPS_ROW and cap or math.ceil(cap / 2)
+  local mx, my = pips.cx or MANA_X, pips.cy or MANA_Y -- centre de l'anneau de mana (V:LayoutColumn)
   for i, p in ipairs(pips.list) do
     local r, a = PIP_R, PIP_A0 + (i - 1) * PIP_DA
     if i > inner then r, a = PIP_R2, PIP_A0 + PIP_DA / 2 + (i - inner - 1) * PIP_DA end
     a = math.rad(a)
-    p.x, p.y = MANA_X + r * math.cos(a), MANA_Y + r * math.sin(a) -- centre (coordonnées du contenu)
+    p.x, p.y = mx + r * math.cos(a), my + r * math.sin(a) -- centre (coordonnées du contenu)
     for _, t in ipairs({ p.socket, p.fill }) do
       t:ClearAllPoints()
-      t:SetPoint("CENTER", pips, "CENTER", p.x - MANA_X, -(p.y - MANA_Y))
+      t:SetPoint("CENTER", pips, "CENTER", p.x - mx, -(p.y - my))
     end
   end
   pips.layoutCap = cap
+end
+
+-- Colonne de gauche (COLUMN) : anneau de mana, pastille de ressource et crans, piles, bouton du sort de classe.
+-- hasSpell = la classe du combat a un sort de classe (c.spell). Ne bouge rien si la colonne est déjà posée.
+function V:LayoutColumn(hasSpell)
+  local col = hasSpell and COLUMN.spell or COLUMN.base
+  if self.column == col then return end
+  self.column = col
+  local p = self.parent
+  local mx, my = col.mana[1], col.mana[2]
+  self.manaX, self.manaY = mx, my
+  at(self.mana, p, mx - 38, my - 38)
+  at(self.resource, p, mx + 46 - 18, my - 30 - 18)
+  local pips = self.resPips
+  local box = 2 * (PIP_R2 + PIP)
+  at(pips, p, mx - box / 2, my - box / 2)
+  pips.cx, pips.cy = mx, my
+  if pips.layoutCap then V.layoutPips(pips, pips.layoutCap) end
+  local piles = { draw = self.drawPile, discard = self.discardPile, exhaust = self.exhaustPile }
+  for key, f in pairs(piles) do
+    local q = col[key]
+    at(f, p, q[1] - PILE_SLOT / 2, q[2] - PILE_SLOT / 2)
+  end
+  if col.spell then
+    at(self.spellBtn, p, col.spell[1] - SPELL_BTN / 2, col.spell[2] - SPELL_BTN / 2)
+  else
+    self.spellBtn:Hide()
+  end
+end
+
+-- Bouton du sort de classe : icône, coût, état (lançable : halo ; grisé ; mana insuffisante : pastille rouge),
+-- chiffre de la classe dessous. Caché sans sort de classe.
+function V:RenderSpell()
+  local b = self.spellBtn
+  local si = Controller.spellInfo()
+  if not si then b:Hide() return end
+  local c = self.c
+  local id = si.inst.id
+  W.setIcon(b.icon, W.cardArt(id), "card:" .. id)
+  local on = si.castable
+  b.castable = on
+  if on then b.glow:Show() else b.glow:Hide() end
+  b.icon:SetDesaturated(not on)
+  local k = on and 1 or 0.55
+  b.icon:SetVertexColor(k, k, k, 1)
+  b.ring:SetDesaturated(not on)
+  local gc = si.manaShort and C.red or C.gem
+  b.gemFill:SetVertexColor(gc[1], gc[2], gc[3], 1)
+  local tc = si.manaShort and C.badText or C.costText
+  b.cost:SetTextColor(tc[1], tc[2], tc[3])
+  b.cost:SetText(tostring(si.cost))
+  local cv = ns.ClassViews and ns.ClassViews[c.class or "priest"]
+  local pv = cv and cv.spellPreview and cv.spellPreview(c) or nil
+  b.value:SetText(pv and pv.value or "")
+  local vc = (on and pv and pv.good) and C.healGreen or C.textDim
+  b.value:SetTextColor(vc[1], vc[2], vc[3])
+  b:Show()
+end
+
+-- Infobulle du sort de classe : nom, coût, règle ; lignes de la classe (spellPreview(c).lines : ce que rend le sort
+-- maintenant…) ; raison s'il est grisé ; mots-clés de la règle.
+function V.fillSpellTooltip(tt)
+  local c = Controller.combat()
+  local si = Controller.spellInfo()
+  if not c or not si then return end
+  local d = si.def
+  tt:AddLine(d.name, 1, 1, 1)
+  tt:AddLine(si.cost .. " mana", 0.4, 0.6, 1)
+  for _, l in ipairs(W.cardTextLines(d)) do tt:AddLine(l, 1, 1, 1, true) end
+  local cv = ns.ClassViews and ns.ClassViews[c.class or "priest"]
+  local pv = cv and cv.spellPreview and cv.spellPreview(c) or nil
+  local lines = pv and pv.lines or {}
+  if #lines > 0 or not si.castable then tt:AddLine(" ") end
+  if #lines > 0 then W.addNowLines(tt, lines) end
+  if not si.castable then tt:AddLine(Controller.reasonText(si.why, d), 1, 0.3, 0.3, true) end
+  local kws = W.cardKeywords(d)
+  if #kws > 0 then tt:AddLine(" ") end
+  for i = 1, #kws do tt:AddLine(W.keywordText(kws[i]), 0.85, 0.85, 0.85, true) end
 end
 
 function V:RenderPips(class, n, color)
@@ -1631,6 +1781,10 @@ function V:RenderHand()
   if self.keepMode then
     for _, k in ipairs(Controller.retainCandidates()) do keepable[k] = true end
   end
+  -- chiffres réels d'une carte en main (ns.ClassViews[classe].cardText(c, inst, d) : DoT du Warlock avec ses
+  -- Soul Shards), autre couleur que le vert des paliers
+  local cv = ns.ClassViews and ns.ClassViews[c.class or "priest"]
+  local liveText = cv and cv.cardText
   for i = 1, #self.cards do
     local card = self.cards[i]
     if i <= n then
@@ -1644,7 +1798,8 @@ function V:RenderHand()
         manaShort = info.cost > mana, reason = not info.playable and Controller.reasonText(info.why, info.def) or nil,
         spendOff = info.spendOff, instant = info.instant, keepPick = keepable[i] or nil,
         markRim = mark and mark.rim or nil, markIcon = mark and mark.icon or nil, markTip = mark and mark.tip or nil,
-        markKey = mark and mark.key or nil, zoneTag = orig and Card.def(orig).name or nil })
+        markKey = mark and mark.key or nil, zoneTag = orig and Card.def(orig).name or nil,
+        payHp = Combat.payHpOf(c, info.def, info.inst), liveText = liveText and liveText(c, info.inst, info.def) or nil })
       card.uid = info.inst.uid
       card.baseX, card.baseY = self:HandSlot(i, n)
       self:PlaceCard(card)
@@ -1964,6 +2119,14 @@ function V:QueueEvent(ev)
         if x and e and not e.dead then W.float(self_.parent, x, y - 60, "Skips its turn", C.defendText, 16) end
       end
     end)
+  elseif t == "spell" then
+    -- sort de classe lancé : geste du héros, nom du sort au-dessus de lui
+    local d = ev.id and ns.Cards[ev.id]
+    self:Push(0.3, function()
+      W.sound("play")
+      W.anim(self_.playerModel, A.spellOmni, 1.0)
+      if d then W.float(self_.parent, HERO_X, HERO_FEET - 150, d.name, C.goldText, 18, 1.3, 14) end
+    end)
   elseif t == "cast_start" then
     self:Push(0.2, function() W.anim(self_.playerModel, A.ready, 1.2) end)
   elseif t == "cast_resolve" then
@@ -1999,10 +2162,10 @@ function V:QueueEvent(ev)
     local col = (badge and badge.color) or (ra.color and C[ra.color]) or C.watchText
     local word = ns.Language.resourceName(rid, ev.n)
     self:Push(0.1, function()
-      W.float(self_.parent, MANA_X + 44, MANA_Y - 40, (ev.n > 0 and "+" or "") .. ev.n .. " " .. word, col, 15, 1.0, 26)
+      W.float(self_.parent, (self_.manaX or MANA_X) + 44, (self_.manaY or MANA_Y) - 40, (ev.n > 0 and "+" or "") .. ev.n .. " " .. word, col, 15, 1.0, 26)
     end)
   elseif t == "mana" and ev.n ~= 0 then
-    self:Push(0.1, function() W.float(self_.parent, MANA_X, MANA_Y - 10, "+" .. ev.n .. " mana", C.defendText, 15, 1.0, 26) end)
+    self:Push(0.1, function() W.float(self_.parent, self_.manaX or MANA_X, (self_.manaY or MANA_Y) - 10, "+" .. ev.n .. " mana", C.defendText, 15, 1.0, 26) end)
   elseif t == "turn" then
     self:Push(0.35, function()
       W.float(self_.parent, 517, 120, "Turn " .. ev.round, C.goldText, 26, 1.1, 16)
@@ -2024,7 +2187,8 @@ function V:FlyDraw(uid, fromCooldown)
   local g = W.ghostCard(self.parent)
   g:SetFrameLevel(self.hz:GetFrameLevel() + 80)
   g:SetCard(card.cardId, card.cardUp, card.opts)
-  local fx, fy = DRAW_PILE[1], DRAW_PILE[2]
+  local pd = (self.column or COLUMN.base).draw
+  local fx, fy = pd[1], pd[2]
   if fromCooldown then fx, fy = COOLDOWN_X, COOLDOWN_Y end
   W.fly(g, self.parent, fx, fy, card.baseX, card.baseY + W.CARD_H / 2, 0.3, 1, 0.6, 1, 0.28, function()
     W.releaseGhost(g)
@@ -2039,7 +2203,8 @@ function V:FlyDiscard(before)
       local g = W.ghostCard(self.parent)
       g:SetFrameLevel(self.hz:GetFrameLevel() + 80)
       g:SetCard(pos.id, pos.up, { cost = pos.cost })
-      W.fly(g, self.parent, pos.x, pos.y, DISCARD_PILE[1], DISCARD_PILE[2], 1, 0.3, 1, 0.3, 0.3, function()
+      local pd = (self.column or COLUMN.base).discard
+      W.fly(g, self.parent, pos.x, pos.y, pd[1], pd[2], 1, 0.3, 1, 0.3, 0.3, function()
         W.releaseGhost(g)
       end)
     end
@@ -2146,6 +2311,28 @@ function V:DrinkPotion(slot, target)
   local ok, why = Controller.usePotion(slot, target)
   if not ok then
     UI.flash(Controller.reasonText(why))
+    self:Render()
+  end
+  return ok
+end
+
+-- Clic sur le sort de classe : lancé tout de suite (sur l'ennemi retenu s'il vise) ; grisé : la raison.
+function V:CastSpell(button)
+  if button == "RightButton" then self:Deselect() return end
+  if Controller.over() then return end
+  local si = Controller.spellInfo()
+  if not si then return end
+  self:ExitKeep(true)
+  if not si.castable then UI.flash(Controller.reasonText(si.why, si.def)) return end
+  local t
+  if si.needsTarget then
+    t = self:AimTarget()
+    if not t then UI.flash(Controller.reasonText("target")) return end
+  end
+  self.selected, self.potionSlot = nil, nil
+  local ok, why = Controller.castSpell(t)
+  if not ok then
+    UI.flash(Controller.reasonText(why, si.def))
     self:Render()
   end
   return ok

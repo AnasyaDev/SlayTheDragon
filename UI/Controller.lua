@@ -539,6 +539,26 @@ function C.usePotion(slot, targetIdx)
   return combatAct({ "potion", slot, targetIdx })
 end
 
+-- Sort de classe (classDef.classSpell : Siphon Life du Warlock), lancé depuis son emplacement hors de la main :
+-- action { "spell", cible } (Expedition.act → Combat.castSpell).
+function C.castSpell(targetIdx)
+  return combatAct({ "spell", targetIdx })
+end
+
+-- État du sort de classe du combat affiché, ou nil sans sort : instance, fiche, coût, lançable et raison,
+-- manque de mana, cible demandée. Lecture du moteur.
+function C.spellInfo()
+  local c = C.combat()
+  local inst = c and c.spell
+  if not inst then return nil end
+  local ok, why = Combat.canCastSpell(c)
+  if ok and C.over() then ok, why = false, "over" end
+  local d = Card.def(inst)
+  local cost = Combat.spellCost(c)
+  return { inst = inst, def = d, cost = cost, castable = ok and true or false, why = why,
+    manaShort = cost > c.player.mana, needsTarget = d.target == "enemy" }
+end
+
 -- Après le bandeau de fin de combat : passe à l'étape suivante (récompense, bilan).
 function C.finishCombat()
   if not C.ended then return false end
