@@ -215,7 +215,7 @@ return function(T)
   end
   table.sort(classes)
   check(("icônes des nœuds : %d (nœuds et voies, %s), toutes embarquées dans Media/Icons"):format(nIcons,
-    table.concat(classes, ", ")), icons ~= nil and #missing == 0 and #classes == 6, joined(missing))
+    table.concat(classes, ", ")), icons ~= nil and #missing == 0 and #classes == 7, joined(missing))
   -- remplacements : chaque nom de Art.talentIcons est embarqué et vise un nœud ou une voie de l'arbre
   local badOver = {}
   for cid, map in pairs(Art.talentIcons) do
@@ -562,8 +562,8 @@ return function(T)
   clickOption("class:warrior")
   check("sauvegarde déjà en v8 : pas de ligne de migration", not (UI().step.text or ""):find("You have", 1, true))
 
-  -- 9. Les six arbres réels, pleins (ordre du bot, 24 points) : rangées de 3 à 5 nœuds, noms longs, trois faces ---
-  local CLASSES = { "warrior", "druid", "hunter", "mage", "priest", "rogue" }
+  -- 9. Les sept arbres réels, pleins (ordre du bot, 24 points) : rangées de 3 à 5 nœuds, noms longs, trois faces --
+  local CLASSES = { "warrior", "druid", "hunter", "mage", "priest", "rogue", "warlock" }
   for _, cid in ipairs(CLASSES) do
     local tr = ns.Talent.tree(cid)
     if not tr then
@@ -814,5 +814,30 @@ return function(T)
     check("Warrior, hors combat : explication de la Rage de base (« up to 5 »)",
       has(ns.Art.resourceLine(nil, "rage"), ("up to %d."):format(ns.Classes.warrior.resource.cap)))
     snap("talents-combat-warrior", true)
+  end
+
+  -- Warlock (Affliction) : plafond de Soul Shards (Demonic Knowledge) ; texte de Siphon Life (Soul Siphon,
+  -- Combat.spellText : l'emplacement du sort de classe le lira) ; hors combat, la fiche dit la valeur du module
+  do
+    local c, v = talentCombat("warlock")
+    local WL, WT = ns.Warlock, ns.WarlockTalents
+    local rk = function(id) return ns.Talent.rankIn(c.talents, id) end
+    local cap = ns.Classes.warlock.resource.cap + WT.shardCap * rk("demonic_knowledge")
+    c.player.res = 2
+    v:Render(true)
+    H.advance(1)
+    local tb = plainTip(v.resource)
+    local sockets = 0
+    for _, p in ipairs(v.resPips.list) do if vis(p.socket) then sockets = sockets + 1 end end
+    check(("Warlock, talents en combat : pastille « up to %d, » (base %d), « 2 / %d », %d crans"):format(cap,
+      ns.Classes.warlock.resource.cap, cap, cap), cap > ns.Classes.warlock.resource.cap and has(tb, ("up to %d,"):format(cap))
+      and has(tb, ("2 / %d"):format(cap)) and sockets == cap, tb .. " / " .. sockets)
+    local per = WL.SIPHON_PER_SHARD + WT.siphon * rk("soul_siphon")
+    local st = ns.Combat.spellText(c) or ""
+    check(("Warlock : Siphon Life « up to %d per Soul Shard » (base %d) ; fiche hors combat : %d"):format(per,
+      WL.SIPHON_PER_SHARD, WL.SIPHON_PER_SHARD), rk("soul_siphon") > 0 and per > WL.SIPHON_PER_SHARD
+      and has(st, ("up to %d per Soul Shard."):format(per))
+      and has(ns.Cards.siphon_life.text, ("up to %d per Soul Shard."):format(WL.SIPHON_PER_SHARD)), st)
+    snap("talents-combat-warlock", true)
   end
 end
