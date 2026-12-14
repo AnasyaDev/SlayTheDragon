@@ -1085,6 +1085,57 @@ local function report(a, title)
       out(("Druid, forme de fin de tour (%d tours) : %s ; changements de forme par tour : %.2f"):format(ends,
         table.concat(cols, ", "), sum("druid_shifts") / ends))
     end
+    -- Warlock (docs/classes/warlock.md, § 11 ; compteurs de Core/Classes/warlock.lua et Sim/classes/warlock.lua,
+    -- présents seulement dans les combats du Warlock) : moyennes par combat de chaque type
+    if a.zoneStats.warlock_hp_paid then
+      local kinds = { "easy", "normal", "elite", "boss" }
+      local function per(key, kd)
+        local k = a.kinds[kd]
+        return (k and k.n > 0) and ((a.zoneStats[key] or {})[kd] or 0) / k.n or nil
+      end
+      local function row(label, f)
+        local cols = {}
+        for _, kd in ipairs(kinds) do
+          local v = f(kd)
+          cols[#cols + 1] = v and ("%7.2f"):format(v) or "     - "
+        end
+        out(("  %-38s %s"):format(label, table.concat(cols, "  ")))
+      end
+      local function ratio(x, y)
+        return function(kd)
+          local u, w = per(x, kd), per(y, kd)
+          return (u and w and w > 0) and u / w or nil
+        end
+      end
+      out("Warlock (par combat)                        easy    normal   elite    boss")
+      row("PV payés", function(kd) return per("warlock_hp_paid", kd) end)
+      row("PV rendus par Siphon Life", function(kd) return per("warlock_siphon_healed", kd) end)
+      row("PV rendus possibles (sans PV max)", function(kd) return per("warlock_siphon_possible", kd) end)
+      row("PV rendus / PV payés", ratio("warlock_siphon_healed", "warlock_hp_paid"))
+      row("DoT lu par Siphon Life", function(kd) return per("warlock_siphon_dot", kd) end)
+      row("Siphon Life lancées", function(kd) return per("warlock_siphons", kd) end)
+      row("tours", function(kd) local k = a.kinds[kd] return k and k.n > 0 and k.turns / k.n or nil end)
+      row("Siphon Life par tour", function(kd)
+        local k = a.kinds[kd]
+        return k and k.turns > 0 and ((a.zoneStats.warlock_siphons or {})[kd] or 0) / k.turns or nil
+      end)
+      row("% combats, DoT au-delà du plafond", function(kd)
+        local v = per("warlock_capped_combats", kd)
+        return v and 100 * v
+      end)
+      row("% lancers, DoT au-delà du plafond", function(kd)
+        local u, w = per("warlock_siphon_capped", kd), per("warlock_siphons", kd)
+        return (u and w and w > 0) and 100 * u / w or nil
+      end)
+      row("Soul Shards gagnés", function(kd) return per("warlock_shards_gained", kd) end)
+      row("Soul Shards perdus au plafond", function(kd) return per("warlock_shards_lost", kd) end)
+      row("Soul Shards perdus en fin de combat", function(kd) return per("warlock_shards_end", kd) end)
+      row("Soul Shards dépensés en Malefic", function(kd) return per("warlock_malefic_shards", kd) end)
+      row("Soul Shards dépensés autrement", function(kd) return per("warlock_other_surge_shards", kd) end)
+      row("tics sous Malefic", function(kd) return per("warlock_malefic_ticks", kd) end)
+      row("dégâts des tics sous Malefic", function(kd) return per("warlock_malefic_dmg", kd) end)
+      row("bonus de DoT des Soul Shards", function(kd) return per("warlock_dot_bonus", kd) end)
+    end
   end
   out(("Durée : %d s (CPU du parent %.1f s)"):format(elapsed, os.clock() - clock0))
   return table.concat(lines, "\n")

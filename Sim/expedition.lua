@@ -15,6 +15,8 @@
 return function(ns)
   local X, Rng, Bots, Meta, Card = ns.Expedition, ns.Rng, ns.Bots, ns.Meta, ns.Card
   local SE = {}
+  -- Statistiques de fin de combat propres à une classe : SE.COMBAT_END[classe] = f(c, c.stats) (Sim/classes/).
+  SE.COMBAT_END = {}
   -- Compte vétéran simulé (au moins une zone gagnée) : drapeaux toujours présents, et une branche
   -- d'histoire choisie par la graine.
   SE.VETERAN_FLAGS = { "event:tobin_thief" }
@@ -749,6 +751,9 @@ return function(ns)
       end
     end
     local st = c.stats
+    -- statistiques propres à la classe jouée (Sim/classes/<classe>.lua) : compteurs Combat.zstat de fin de combat
+    local cend = SE.COMBAT_END[c.class]
+    if cend then cend(c, st) end
     record.combats[#record.combats + 1] = {
       kind = f.pool, encounter = table.concat(f.encounter, "+"), won = c.result == "won",
       turns = st.turns, hpBefore = hpBefore, hpAfter = math.max(c.player.hp, 0), maxHp = maxHpBefore,

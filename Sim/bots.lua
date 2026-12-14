@@ -422,8 +422,12 @@ return function(ns)
     if a[1] == 0 then return { "spell", a[2] } end
     return { "play", a[1], a[2], a[3] and "nospend" or nil }
   end
+  -- Conseil de la classe (ns.ClassRules[classe].botSkip(c, a) : coup à ne pas essayer), puis des zones.
   local function skipAct(zb, s, a)
-    if not zb or a[1] == 0 then return false end
+    if a[1] == 0 then return false end
+    local cr = ns.ClassRules[s.class]
+    if cr and cr.botSkip and cr.botSkip(s, a) then return true end
+    if not zb then return false end
     for j = 1, #zb do
       if zb[j].skip and zb[j].skip(s, a) then return true end
     end

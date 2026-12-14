@@ -28,5 +28,18 @@ return function(root)
       dofile(path)(ns, ns.Bots, ns.SimExpedition)
     end
   end
+  -- Conseils de simulation des classes (Sim/classes/<classe>.lua, facultatif), même forme que ceux des zones :
+  -- ns.ClassRules[classe].botValue / botSkip, statistiques du rapport (SE.COMBAT_END[classe]).
+  local ids = {}
+  for id in pairs(ns.Classes) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    local path = root .. "/Sim/classes/" .. id .. ".lua"
+    local f = io.open(path, "r")
+    if f then
+      f:close()
+      dofile(path)(ns, ns.Bots, ns.SimExpedition)
+    end
+  end
   return ns
 end
