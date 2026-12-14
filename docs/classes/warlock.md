@@ -6,7 +6,8 @@ choisi un autre cœur (une carte permanente qui rend les PV payés selon le DoT 
 seulement en payant des PV). Révisée le 14/12/2026 après les réponses du joueur : état Malefic (accélération des
 DoT, § 1.4), Siphon Life rejouable dans le même tour, mot de règle du Priest renommé, Class Call de Nefarian ; puis,
 le même jour, les trois dernières questions (§ 13) : Soul Shards partagés gardés, Fel Hide épargne les tics de DoT,
-Felhunter sans Interrupt. Codage en cours.
+Felhunter sans Interrupt. Révisée le 14/12/2026 au codage (décision du joueur) : Siphon Life n'est plus une carte
+permanente en main mais un **sort de classe**, lancé depuis un emplacement à part, hors de la main (§ 1.3, § 1.5).
 
 Règles communes (tour, Cast, Interrupt, Cooldown, Exhaust, Retain, Innate, Surge, Spend N, Last Breath, états
 communs) : `docs/gdd-classes.md` et `docs/classes.md`. Langage des cartes : `docs/interface.md`, « Langage des
@@ -20,9 +21,9 @@ cartes ». Textes de jeu en anglais. Chiffres : points de départ calés sur les
 | PV de départ | 70 (inchangé, `docs/classes/decisions.md`) |
 | Ressource | Soul Shards, 0 à 5, sur la pastille de classe ; +1 par tranche de 3 PV payés ; remis à 0 à la fin du combat |
 | Ce que font les Soul Shards | chaque DoT posé par une carte jouée gagne +1 par Soul Shard ; Siphon Life et Malefic Grasp les dépensent tous |
-| Carte permanente | **Siphon Life** (1 mana) : toujours en main, hors du deck, rejouable tant qu'il reste des Soul Shards ; rend des PV égaux au DoT total sur les ennemis, 5 par Soul Shard au plus ; ne retire aucun DoT |
+| Sort de classe | **Siphon Life** (1 mana) : dans un emplacement à part, hors de la main et du deck, relançable tant qu'il reste des Soul Shards ; rend des PV égaux au DoT total sur les ennemis, 5 par Soul Shard au plus ; ne retire aucun DoT |
 | Accélération | état **Malefic** sur un ennemi (⌛) : son DoT frappe double, puis tombe de moitié au lieu de perdre 1 ; posé par **Malefic Grasp** (deck de départ) |
-| Main | 6 cartes au début du tour : 5 piochées + Siphon Life |
+| Main | 5 cartes piochées, comme les autres classes ; Siphon Life n'y est pas |
 | Mécanique de coût | `Pay N HP.` : coût en PV, jamais mortel (§ 1.1) |
 | Deck de départ (10) | Shadow Bolt ×3, Demon Skin ×4, Corruption ×2, Malefic Grasp ×1 |
 | Bibelot de départ | Orb of Soran'ruk : DoT 2 sur tous les ennemis au début de chaque combat |
@@ -79,7 +80,7 @@ ajoute une phrase : « Costs N HP, never lethal. Every 3 HP paid: +1 Soul Shard.
    choses dans le même tour demande de payer des PV entre les deux.
 7. **Fin du combat** : Soul Shards et reste remis à 0. Rien n'est gardé d'un combat à l'autre.
 
-### 1.3 Siphon Life, la carte permanente
+### 1.3 Siphon Life, le sort de classe
 
 Texte : `Surge: heal equal to the DoT on all enemies, up to 5 per Soul Shard.` — 1 mana, Skill, Shadow, icône
 `Spell_Shadow_Requiem`.
@@ -93,17 +94,20 @@ Shards dépensés) ; puis tous les Soul Shards sont dépensés (mot-clé commun 
 point 1) n'est pas touché. Les DoT des ennemis ne changent pas ; Malefic ne change pas la lecture (Siphon Life lit
 la valeur du DoT, pas le double du prochain tic).
 
-**Hors du deck, rejouable.** Décision du joueur du 14/12/2026 :
+**Sort de classe, hors de la main, relançable.** Décisions du joueur du 14/12/2026 (rejouable dans le tour ; puis, au
+codage, sort de classe à la place d'une carte permanente en main) :
 
-1. Siphon Life est en main pendant tout le combat. Elle n'est jamais dans la pioche, la défausse ni la pile épuisée.
-   Jouée, elle reste en main : elle se rejoue dans le même tour dès qu'il y a de nouveau au moins 1 Soul Shard et 1
-   mana. Elle ne compte pas dans la pioche du tour (5 cartes), mais compte dans la limite de main (`HAND_MAX` 10) : la
-   main pleine est atteinte à 9 cartes piochées.
+1. Siphon Life est un **sort de classe** : une place à part, hors de la main (comme un pouvoir héroïque), présente
+   pendant tout le combat. Ce n'est pas une carte : jamais en main, dans la pioche, la défausse, la pile épuisée ni le
+   deck ; elle ne compte pas dans `HAND_MAX` (main de 5 cartes comme les autres classes). Lancée, elle reste à sa
+   place : elle se relance dans le même tour dès qu'il y a de nouveau au moins 1 Soul Shard et 1 mana. Sa fiche est
+   écrite comme une carte (nom, coût, école, texte, effets, `minRes`) pour réutiliser coût, Surge, texte et infobulle.
 2. Injouable à 0 Soul Shard (`minRes = 1`, raison `resource` : « Not enough Soul Shards. »). C'est sa seule limite
    en dehors du mana.
-3. Elle ne peut pas être défaussée, épuisée, copiée, transformée (Hex de Stranglethorn Vale : jamais visée), maudite,
-   retirée du deck, proposée en récompense, achetée ni améliorée au feu de camp. Les talents, bibelots et épiques qui
-   la nomment la changent (§ 6, § 7, § 8).
+3. Lancer le sort n'est pas jouer une carte : ni compteurs de cartes du tour, ni Curse of Tongues, ni effets « each
+   card played », et rien ne peut la défausser, l'épuiser, la copier, la transformer (Hex), la retirer, la proposer en
+   récompense, la vendre ni l'améliorer au feu de camp (elle n'est dans aucune pile). Les talents, bibelots et épiques
+   qui la nomment la changent (§ 6, § 7, § 8) par la notification `onClassSpell` et le crochet `spellCost`.
 4. Jouable à PV pleins (décision du joueur) : le soin au-delà des PV max est perdu, les Soul Shards aussi.
 
 **Borne du soin.** Chaque Siphon Life coûte 1 mana et ne rend que 5 PV par Soul Shard dépensé ; chaque Soul Shard
@@ -125,7 +129,7 @@ soin (Soul Link, § 4.3).
 | 0 Soul Shard | injouable (« Not enough Soul Shards. ») |
 | Tour gratuit | coûte 0 mana, à chaque fois |
 | Interrupt ennemi (Kick, Watch) | aucun effet : Siphon Life n'est pas un Cast |
-| Curse of Tongues (Duskwood) | +1 mana si c'est la première carte jouée du tour, comme toute carte |
+| Curse of Tongues (Duskwood) | aucun effet : Siphon Life n'est pas une carte jouée (et ne compte pas comme première carte du tour) |
 | Mortal Wound (Wetlands), Veil of Shadow (Blackrock) | soin divisé par deux, comme tout soin |
 | Fin du combat avec des Soul Shards | perdus, aucun soin |
 
@@ -189,11 +193,11 @@ sa lecture.
 Les coups `DoT:` (Incinerate, Chaos Bolt, Eradication) lisent la présence d'un DoT au moment où ils résolvent.
 Malefic ne retire le DoT que s'il est à 1 : jouer Incinerate avant ou après Conflagrate revient au même, sauf ce cas.
 
-### 1.5 Main de 6
+### 1.5 Main de 5 et emplacement du sort
 
-Le Warlock pioche 5 cartes, comme les autres classes ; Siphon Life occupe une sixième place. La place n'est pas
-« +1 pioche » : une carte qui donne « draw 1 » pioche toujours une carte du deck, et un effet qui réduit la pioche
-(Web) ne touche pas Siphon Life.
+Le Warlock pioche 5 cartes et garde la limite de main de 10, comme les autres classes ; Siphon Life est dans son
+emplacement, hors de la main. Une carte qui donne « draw 1 » pioche toujours une carte du deck, et un effet qui réduit
+la pioche (Web) ne touche pas Siphon Life.
 
 ### 1.6 Démons
 
@@ -339,7 +343,7 @@ chiffre principal, +3 ajoute un mot de plaque ou un effet). Toutes les cartes ti
 caractères. Toutes les cartes du Warlock sont à 0, 1 ou 2 mana ; aucune ne dépend d'une règle cachée : `Pay N HP.`
 est expliqué par son infobulle, le bonus de Soul Shard par celle de la ressource, Malefic par celle de l'état.
 
-### 4.1 Départ (rareté basic) et carte permanente
+### 4.1 Départ (rareté basic) et sort de classe
 
 | id | Nom | École | Coût | Type | Texte | Amélioré | Icône |
 |---|---|---|---|---|---|---|---|
@@ -428,7 +432,7 @@ d'un Malefic. Chaos Bolt interrompu (Kick de VanCleef) a coûté ses 6 PV et don
 Soul Fire, comme Siphon Life et Malefic Grasp.
 
 Cartes de l'ancienne fiche retirées : Drain Life, Drain Soul et l'ancien Siphon Life (soins réguliers : le soin
-passe par la seule carte permanente), Shadowburn (Soul Shards gagnés par les morts), Curse of Weakness (nom pris à
+passe par le seul sort de classe), Shadowburn (Soul Shards gagnés par les morts), Curse of Weakness (nom pris à
 Duskwood), Dark Harvest et Demonic Sacrifice (gagnaient des Soul Shards hors paiement), Dark Soul et la carte
 Healthstone (devenus épique et bibelot). Retirées le 14/12/2026 : Malefic Rapture (remplacée par Soul Rot) et Health
 Funnel (remplacée par Life Tap). Les sorts de soin du WoW d'origine restent absents : pas de difficulté artificielle,
@@ -591,8 +595,7 @@ Veteran's Arsenal 2, Unending Resolve 3 (24). Voie du bot : Affliction.
 
 | Besoin | Où | Détail |
 |---|---|---|
-| Carte permanente hors du deck, rejouable | `Core/Combat.lua` (`Combat.new`, `afterPlay`, `endPlayerTurn`) | champ de classe `fixedCard = "siphon_life"` ; la carte est en main au début du combat ; après le jeu, elle reste en main (ni défausse ni épuisement) ; gardée en fin de tour ; comptée dans `HAND_MAX` ; jamais dans pioche, défausse, épuisées |
-| Exclusions de la carte permanente | `Core/ZoneRules/stranglethorn.lua` (Hex), `Core/ZoneRules/duskwood.lua` (Curses), `Core/Rewards.lua`, `Core/Expedition.lua` (deck, feu de camp, retrait, marchand), `Combat.transformCard`, effets de défausse et de copie | jamais visée, jamais proposée, jamais améliorée ; drapeau commun sur la définition (`fixed = true`) |
+| Sort de classe hors de la main, relançable | `Core/Combat.lua` (`Combat.new`, `Combat.spellCost`, `Combat.canCastSpell`, `Combat.legalSpells`, `Combat.castSpell`), `Core/Expedition.lua` (action `{ "spell", cible }`, `X.choices`), `Core/Record.lua` (enregistrée comme toute action), `Sim/bots.lua`, `Sim/replay.lua` | champ de classe `classSpell = "siphon_life"` ; instance `c.spell` créée au début du combat, dans aucune pile ; fiche de carte à drapeau `classSpell` (rareté basic, `noReward`, jamais améliorée : `Card.defById` rend sa base à tout palier) ; coût : 0 au tour gratuit, sinon crochet `spellCost` (le crochet `cost` des cartes n'est pas consulté) ; ni compteurs du tour ni crochets de carte jouée ; notification `onClassSpell (inst, ctx)` après la résolution (`ctx.spell`, `ctx.healed`) |
 | Gain de Soul Shards par PV payés | `Core/Classes/warlock.lua` | `onPayHp` : ajoute le montant payé au reste, 1 Soul Shard par tranche de 3 ; perte au plafond journalisée (`onShardLost` pour Unleash) ; remise à 0 au début du combat |
 | Bonus de DoT par Soul Shard | `Core/Classes/warlock.lua` | crochet `apply` : `pain` posé par une carte jouée (`d` présent, pas une copie) → + Soul Shards |
 | **Tic sous Malefic** | `Core/Combat.lua`, `Combat.tickDot` | deux crochets nouveaux, consultés à chaque tic (début du tour du porteur, `tickDot` d'une carte, Harvest) : `dotTick` (dégâts du tic, défaut = DoT ; Malefic → 2 × DoT) puis `dotLeft` (DoT restant, défaut = DoT − `dotDecay` ; Malefic → moitié arrondie vers le bas, sans consulter `dotDecay`) ; la mort par le tic reste gérée par `dealDamage` |
@@ -604,8 +607,8 @@ Veteran's Arsenal 2, Unending Resolve 3 (24). Voie du bot : Affliction.
 | Infobulle propre au Warlock pour `Pay N HP`, texte de la ressource | `Core/Language.lua` l. 271 et 300 | « gained by paying HP: 1 per 3 HP, up to 5. » (le texte actuel parle des morts et des drains) |
 | Mot de règle du Priest renommé (**décidé**) | `Core/Classes/priest.lua` l. 97, `Data/Priest.lua` (texte de l'épique Shadow Covenant) | « Life Tap » → **Masochism** (décision du joueur du 14/12/2026, codé à part) : le harnais refuse un mot de règle qui porte le nom d'une carte, et Life Tap est une carte du Warlock |
 | Class Call du Warlock | `Core/ZoneRules/blackrock.lua` (`BR.CLASS_CALL.warlock`, action `class_call`), `Data/Zones/Blackrock.lua` (ennemi `infernal`) | l'action `class_call` ne pose aujourd'hui qu'un état : elle doit savoir appeler (`summon`, jusqu'à 2 en vie) ; état Fel Hide (`halfDamage`) lu dans `dealDamage` pour toutes les sources sauf les tics de DoT (`Combat.tickDot`) |
-| Données | `Data/Warlock.lua`, `ns.Classes.warlock` (`hp = 70`, `resource = { id = "shards", cap = 5, keep = false }`, `fixedCard`, `startRelic = "orb_of_soranruk"`), `Data/Talents/warlock.lua` | 34 cartes + Siphon Life, 6 bibelots, 7 épiques, arbre |
-| Tests | `Sim/tests_warlock.lua`, `Sim/tests_epic_warlock.lua`, `EXTRA` ou exception de grille pour Siphon Life dans `Sim/tests.lua` | dont : table des tics de Malefic (§ 1.4), Agony sous Malefic, Siphon Life rejouée, Soul Link sans réencaissement |
+| Données | `Data/Warlock.lua`, `ns.Classes.warlock` (`hp = 70`, `resource = { id = "shards", cap = 5, keep = true }` : gardés d'un tour à l'autre, 0 au début du combat, `classSpell = "siphon_life"`, `startRelic = "orb_of_soranruk"`), `Data/Talents/warlock.lua` | 34 cartes + Siphon Life, 6 bibelots, 7 épiques, arbre |
+| Tests | `Sim/tests_warlock.lua`, `Sim/tests_epic_warlock.lua`, exception de grille pour le sort de classe dans `Sim/tests.lua`, action `spell` dans `Sim/tests_replay.lua` | dont : table des tics de Malefic (§ 1.4), Agony sous Malefic, Siphon Life relancée, hors de la main, pas une carte jouée, Soul Link sans réencaissement |
 
 ## 9. Progression (niveaux de classe 1 à 7)
 
@@ -631,9 +634,9 @@ paiement à DoT, une défense, l'Interrupt, et Malefic (Grasp au départ, Soul R
     est perdue, « (M over max HP) » ;
   - « After next tick: +M », le soin si l'on attendait le prochain tour ennemi avec les mêmes Soul Shards (DoT après
     tic, moitié sous Malefic, ennemis tués par leur tic comptés 0). L'écart entre les deux dit ce qu'attendre coûte.
-- **Siphon Life** : une place à part dans la main, toujours au même endroit, cadre distinct des cartes du deck ; son
-  texte affiche le chiffre du moment. Grisée à 0 Soul Shard ou sans mana ; elle se rallume dès qu'un paiement redonne
-  un Soul Shard.
+- **Siphon Life** : un emplacement de sort de classe hors de la main (façon pouvoir héroïque), toujours au même
+  endroit, cadre distinct des cartes du deck ; son texte affiche le chiffre du moment. Grisée à 0 Soul Shard ou sans
+  mana ; elle se rallume dès qu'un paiement redonne un Soul Shard. Disposition à maquetter.
 - **Malefic** : sur l'ennemi, l'icône de l'état et ses tours ; la valeur du DoT affiche le prochain tic doublé
   (« DoT 20, next tick 40 »). Une marque sur l'ennemi que son prochain tic tuera (« son DoT part avec lui »).
 - **Surges concurrentes** : quand Siphon Life et Malefic Grasp sont toutes deux jouables, l'infobulle de Malefic
