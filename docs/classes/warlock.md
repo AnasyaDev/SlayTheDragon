@@ -386,10 +386,10 @@ déjà).
 | id | Nom | Rareté | Niv. | Coût | Type | Texte | Amélioré | Icône |
 |---|---|---|---|---|---|---|---|---|
 | `summon_imp` | Summon Imp | common | 1 | 1 | Power | Demon. / End of turn: deal 2 + 1 per Soul Shard to a random enemy. | Demon. / End of turn: deal 3 + 1 per Soul Shard to a random enemy. | Spell_Shadow_SummonImp |
-| `summon_voidwalker` | Summon Voidwalker | common | 1 | 1 | Power | Demon. / Pay 3 HP. / End of turn: gain 2 Absorb + 1 per Soul Shard. | Demon. / Pay 3 HP. / End of turn: gain 3 Absorb + 1 per Soul Shard. | Spell_Shadow_SummonVoidWalker |
+| `summon_voidwalker` | Summon Voidwalker | common | 1 | 1 | Power | Demon. / Pay 3 HP. / End of turn: +2 Absorb, +1 per Soul Shard. | Demon. / Pay 3 HP. / End of turn: +3 Absorb, +1 per Soul Shard. | Spell_Shadow_SummonVoidWalker |
 | `demonbolt` | Demonbolt | common | 1 | 1 | Attack | Pay 3 HP. / Deal 7. / Demon: deal 1 more per Soul Shard. | Pay 3 HP. / Deal 10. / Demon: deal 1 more per Soul Shard. | INV_DemonBolt |
 | `spell_lock` | Spell Lock | common | 1 | 0 | Skill | Interrupt the target's cast. / Demon: draw 1. / Cooldown 2. | (Cooldown 1) | Spell_Shadow_MindRot |
-| `soul_link` | Soul Link | uncommon | 1 | 1 | Power | Power. / Siphon Life leaves 1 Soul Shard. | Power. / Siphon Life leaves 2 Soul Shards. | ability_warlock_SoulLink |
+| `soul_link` | Soul Link | uncommon | 1 | 1 | Power | Power. / Siphon Life: spend 1 fewer Soul Shard. | Power. / Siphon Life: spend 2 fewer Soul Shards. | ability_warlock_SoulLink |
 | `life_tap` | Life Tap | uncommon | 1 | 0 | Skill | Pay 3 HP. / +1 mana. | Pay 3 HP. / +1 mana. / Draw 1. | Spell_Shadow_BurningSpirit |
 | `hand_of_guldan` | Hand of Gul'dan | uncommon | 2 | 1 | Attack | Pay 3 HP. / Deal 5 to all. / The demon acts now. | Pay 3 HP. / Deal 7 to all. / The demon acts now. | ability_warlock_handofguldan |
 | `soulstone` | Soulstone | rare | 4 | 1 | Power | Power. / Last Breath: stay at 1 HP, heal 10. | Power. / Last Breath: stay at 1 HP, heal 15. | Spell_Shadow_SoulGem |
