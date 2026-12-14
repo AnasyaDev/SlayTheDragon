@@ -133,6 +133,9 @@ return function(ns)
       elseif a[1] == "potion" then
         local ok = Combat.usePotion(c, a[2], a[3])
         if not ok then Bots.markRetain(c) Combat.endTurn(c) end
+      elseif a[1] == "spell" then
+        local ok = Combat.castSpell(c, a[2])
+        if not ok then Bots.markRetain(c) Combat.endTurn(c) end
       else
         Bots.markRetain(c) -- carte gardée au choix (Traveler's Backpack), posée avant la fin du tour
         Combat.endTurn(c)

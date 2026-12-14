@@ -9,7 +9,7 @@
 --   human      : joueur humain correct (recherche courte, intentions lues, erreurs tirées au flux du bot) ;
 --                la référence de la difficulté ressentie. Paramètres : Bots.humanParams (plus bas).
 -- Interface : local bot = Bots.new(nom, rng, opts) ;
---   bot:act(c) -> { "play", idx, tIdx } | { "potion", emplacement, tIdx } | { "end" }
+--   bot:act(c) -> { "play", idx, tIdx } | { "potion", emplacement, tIdx } | { "spell", tIdx } | { "end" }
 -- opts : cap (nœuds de recherche), potionKeep (multiplicateur de la valeur de garder une
 --        potion : 1 par défaut, 0 au dernier combat de l'expédition), human (paramètres du bot human,
 --        Bots.humanParams ; défaut : skill par défaut).
@@ -399,7 +399,40 @@ return function(ns)
     return table.concat(parts, "|", 1, n)
   end
 
+  -- Coups du bot : coups légaux de la main (Combat.legalPlays), puis lancers du sort de classe (classDef.classSpell :
+  -- Siphon Life du Warlock), notés { 0, indexCible|nil } (index de main 0 = le sort). Sans sort de classe : la liste
+  -- de Combat.legalPlays, inchangée.
+  local function legalActs(s)
+    local acts = Combat.legalPlays(s)
+    if s.spell then
+      local sp = Combat.legalSpells(s)
+      for i = 1, #sp do acts[#acts + 1] = { 0, sp[i][1] } end
+    end
+    return acts
+  end
+  local function actInst(s, a)
+    if a[1] == 0 then return s.spell end
+    return s.hand[a[1]]
+  end
+  local function doAct(t, a)
+    if a[1] == 0 then return Combat.castSpell(t, a[2]) end
+    return Combat.play(t, a[1], a[2], a[3] and { spend = false } or nil)
+  end
+  local function toAction(a)
+    if a[1] == 0 then return { "spell", a[2] } end
+    return { "play", a[1], a[2], a[3] and "nospend" or nil }
+  end
+  local function skipAct(zb, s, a)
+    if not zb or a[1] == 0 then return false end
+    for j = 1, #zb do
+      if zb[j].skip and zb[j].skip(s, a) then return true end
+    end
+    return false
+  end
+  Bots.legalActs, Bots.doAct, Bots.toAction = legalActs, doAct, toAction
+
   local function actionRef(c, a)
+    if a[1] == 0 then return { spell = true, target = a[2] and c.enemies[a[2]].uid } end
     local inst = c.hand[a[1]]
     return { uid = inst.uid, target = a[2] and c.enemies[a[2]].uid, nospend = a[3] or nil }
   end
@@ -419,6 +452,16 @@ return function(ns)
       end
       if not Combat.canUsePotion(c, slot, tIdx) then return nil end
       return { "potion", slot, tIdx }
+    end
+    if ref.spell then
+      if not Combat.canCastSpell(c) then return nil end
+      local tIdx
+      if ref.target then
+        local e, j = Combat.enemyByUid(c, ref.target)
+        if not e or e.dead then return nil end
+        tIdx = j
+      end
+      return { "spell", tIdx }
     end
     local idx
     for i = 1, #c.hand do
@@ -458,22 +501,18 @@ return function(ns)
       nodes = nodes + 1
       local bestBefore = best
       if s.result or nodes >= cap then return score(s, bestBefore) end
-      local acts = Combat.legalPlays(s)
+      local acts = legalActs(s)
       local tried = {}
       local zb = zoneBots(s)
       for i = 1, #acts do
         local a = acts[i]
-        local inst = s.hand[a[1]]
+        local inst = actInst(s, a)
         local key = inst.id .. Card.suffix(inst.up) .. ":" .. (a[2] or 0) .. (a[3] and ":nospend" or "")
-        if zb then
-          for j = 1, #zb do
-            if zb[j].skip and zb[j].skip(s, a) then tried[key] = true end
-          end
-        end
+        if skipAct(zb, s, a) then tried[key] = true end
         if not tried[key] then
           tried[key] = true
           local t = Combat.clone(s)
-          Combat.play(t, a[1], a[2], a[3] and { spend = false } or nil)
+          doAct(t, a)
           local k = stateKey(t)
           if not seen[k] then
             seen[k] = true
@@ -657,23 +696,19 @@ return function(ns)
   -- tour juste après chacun (coup d'œil), s = état après chacun (keep ; sinon fin de tour jouée sur place et
   -- état non gardé, refait par humanState s'il faut le développer) }.
   local function humanPlays(s, H, real, keep)
-    local acts = Combat.legalPlays(s)
+    local acts = legalActs(s)
     local list, vs, ss = {}, {}, keep and {} or nil
     local tried = {}
     local zb = zoneBots(s)
     for i = 1, #acts do
       local a = acts[i]
-      local inst = s.hand[a[1]]
+      local inst = actInst(s, a)
       local key = inst.id .. Card.suffix(inst.up) .. ":" .. (a[2] or 0) .. (a[3] and ":nospend" or "")
-      if zb then
-        for j = 1, #zb do
-          if zb[j].skip and zb[j].skip(s, a) then tried[key] = true end
-        end
-      end
+      if skipAct(zb, s, a) then tried[key] = true end
       if not tried[key] then
         tried[key] = true
         local t = Combat.clone(s)
-        Combat.play(t, a[1], a[2], a[3] and { spend = false } or nil)
+        doAct(t, a)
         local n = #list + 1
         list[n] = a
         vs[n] = humanLeaf(t, H, real, not keep)
@@ -689,7 +724,7 @@ return function(ns)
     if ss and ss[k] then return ss[k] end
     local a = rec.acts[k]
     local t = Combat.clone(s)
-    Combat.play(t, a[1], a[2], a[3] and { spend = false } or nil)
+    doAct(t, a)
     if not ss then ss = {} rec.s = ss end
     ss[k] = t
     return t
@@ -750,7 +785,7 @@ return function(ns)
     local moves = {}
     for k = 1, #rec.acts do
       local a = rec.acts[k]
-      moves[k] = { act = { "play", a[1], a[2], a[3] and "nospend" or nil }, k = k, v = rec.v[k] }
+      moves[k] = { act = toAction(a), k = k, v = rec.v[k] }
     end
     local pots = Combat.legalPotions(c)
     for i = 1, #pots do
@@ -848,18 +883,18 @@ return function(ns)
         local a = Rng.pick(self.rng, pots)
         return { "potion", a[1], a[2] }
       end
-      local acts = Combat.legalPlays(c)
+      local acts = legalActs(c)
       if #acts == 0 then return { "end" } end
       local a = Rng.pick(self.rng, acts)
-      return { "play", a[1], a[2], a[3] and "nospend" or nil }
+      return toAction(a)
     elseif self.kind == "greedy" then
-      local acts = Combat.legalPlays(c)
+      local acts = legalActs(c)
       local best, bestA = leafScore(c), nil
       for i = 1, #acts do
         local t = Combat.clone(c)
-        Combat.play(t, acts[i][1], acts[i][2], acts[i][3] and { spend = false } or nil)
+        doAct(t, acts[i])
         local sc = leafScore(t, true)
-        if sc > best then best, bestA = sc, { "play", acts[i][1], acts[i][2], acts[i][3] and "nospend" or nil } end
+        if sc > best then best, bestA = sc, toAction(acts[i]) end
       end
       local pots = Combat.legalPotions(c)
       for i = 1, #pots do

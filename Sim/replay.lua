@@ -215,7 +215,7 @@ local function eventLine(c, ev, acc)
     local inst = instByUid(c, ev.card)
     acc.drawn[#acc.drawn + 1] = inst and cardName(inst) or tostring(ev.card)
     return nil
-  elseif t == "play" or t == "turn" or t == "spawn" or t == "float" then
+  elseif t == "play" or t == "spell" or t == "turn" or t == "spawn" or t == "float" then
     return nil
   elseif t == "result" then
     return "Résultat : " .. tostring(ev.result)
@@ -279,6 +279,10 @@ local function botTurn(c, kind, human)
     elseif a[1] == "potion" then
       if not Combat.usePotion(cl, a[2], a[3]) then break end
       plays[#plays + 1] = "potion " .. potionName(c.player.potions and c.player.potions[a[2]])
+    elseif a[1] == "spell" then
+      local tgt = a[2] and cl.enemies[a[2]]
+      if not Combat.castSpell(cl, a[2]) then break end
+      plays[#plays + 1] = "sort " .. cardName(cl.spell) .. (tgt and (" → " .. Combat.enemyName(tgt)) or "")
     else
       break
     end
@@ -404,6 +408,11 @@ function M.narrate(rec, out, opts)
         out(("   > %s%s (coût %s)%s"):format(inst and cardName(inst) or ("carte " .. tostring(a[2])),
           tgt and (" → " .. Combat.enemyName(tgt)) or "", ok and tostring(cost) or "?",
           a[4] == "nospend" and " sans dépenser" or ""))
+      elseif v == "spell" then
+        local tgt = a[2] and c.enemies[a[2]]
+        local ok, cost = pcall(Combat.spellCost, c)
+        out(("   > sort %s%s (coût %s)"):format(c.spell and cardName(c.spell) or "?",
+          tgt and (" → " .. Combat.enemyName(tgt)) or "", ok and tostring(cost) or "?"))
       elseif v == "potion" then
         local pots = c.player.potions or exp.potions
         local tgt = a[3] and c.enemies[a[3]]

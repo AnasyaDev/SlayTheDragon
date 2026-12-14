@@ -742,7 +742,7 @@ return function(ns)
       steps = steps + 1
       if a[1] == "play" then
         if not act(exp, { "play", a[2], a[3], a[4] }) then endTurn() end
-      elseif a[1] == "potion" then
+      elseif a[1] == "potion" or a[1] == "spell" then
         if not act(exp, a) then endTurn() end
       else
         endTurn()
