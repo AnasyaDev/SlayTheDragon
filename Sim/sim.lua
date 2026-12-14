@@ -441,6 +441,8 @@ local function simTalents(ns)
   if not opts.tree and not opts.talents then return nil end
   local class = opts.class or "priest"
   local tree = ns.Talents[class]
+  -- tree=0 sans arbre (classe dont l'arbre n'est pas encore écrit) : aucun talent
+  if not tree and not opts.talents and tonumber(opts.tree) == 0 then return nil end
   assert(tree, "tree= / talents= : la classe " .. class .. " n'a pas d'arbre")
   local map, spec = {}, nil
   if opts.tree then map, spec = ns.Talent.fromShare(class, tonumber(opts.tree), opts.spec) end
