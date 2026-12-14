@@ -842,6 +842,8 @@ ns.Talent.define("<classe>", {
   why : `"spend"`, `"surge"`…), `onSurge`, `onSpend`, `onParry`, `onPetAttack`, `onShift`, `trapSlots`, `castSlots`,
   `maxMana`, `drawPerTurn`, `preventDeath`, `bearStrike`. Pendant la résolution d'une carte, `c.cardCtx` est son
   contexte (« les cartes qui donnent de l'Absorb » : `block` avec `c.cardCtx`, une fois par carte : voir Protection).
+  `apply` reçoit `(c, src, n, état, cible, carte, effet)` : `effet.all` dit « to all » (Specialization Affliction
+  du Warlock).
 - **État d'expédition dans le combat** : `c.tstate` (copie de `exp.talentState`, reprise par l'expédition à la fin
   du combat, copiée en profondeur par `Combat.clone`) : « une fois par expédition » (Unyielding :
   `c.tstate.unyielding`), valeur posée en fin de combat et lue au suivant (Tactical Mastery : `c.tstate.rage`).

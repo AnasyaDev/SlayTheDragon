@@ -569,8 +569,21 @@ Grasp si. Aucun nœud ne supposait « une fois par tour » ; Soul Siphon vaut po
 
 Ordre du bot (point de départ, à régler comme le Druid) : Improved Corruption 3, Nightfall 1, Toughness 1 (5 points),
 Soul Siphon, Provisions, Improved Shadow Bolt, Toughness 3 (10), Specialization, Grim Ward, Field Medic, Nightfall 2,
-Improved Demon Skin 1 (15), Improved Demon Skin 3, Demonic Knowledge, Unending Resolve 1 (20), Fel Domination,
+Improved Demon Skin 1 (15), Improved Demon Skin 3, Demonic Knowledge, Unending Resolve 1, Fel Domination (20),
 Veteran's Arsenal 2, Unending Resolve 3 (24). Voie du bot : Affliction.
+
+**Codé le 14/12/2026** (`Data/Talents/warlock.lua`, nombres dans `ns.WarlockTalents` ; tests
+`Sim/tests_talents_warlock.lua` ; harnais `Sim/ui_talents.lua`), sans réglage : nœuds, rangs et textes tels que
+la table. Points d'accroche réels : Improved Corruption et Specialization Affliction par le crochet `apply`, qui
+reçoit maintenant l'effet de la carte (`e.all` : « to all ») ; Improved Demon Skin par `block` (une fois par
+Demon Skin, `c.cardCtx`) ; Nightfall et Fel Domination par `cost` et `onCardCommitted` (« la première » = la
+première jouée, `c.cls.nightfall`, `c.cls.felDomination`) ; Grim Ward par `onPayHp` (`c.cls.grimRound`) ;
+Specialization Demonology par `shardsFor` (Demonbolt, une carte, ne compte pas) ; Unending Resolve :
+`c.tstate.unending`. Soul Siphon : `const.SIPHON_PER_SHARD` ; le texte de Siphon Life est tiré de la constante
+(`Warlock.siphonText(c)` ; fiche posée au chargement avec la valeur du module ; en combat `Combat.spellText(c)`,
+règle de classe `spellText`, que l'emplacement du sort doit lire). Icônes : prises parmi celles déjà embarquées
+(les icônes du Warlock attendent `tools/build_media.py --icons-only`) ; à remplacer par `Art.talentIcons.warlock`.
+Ordre de la fiche : l'étiquette « (20) » était sur Unending Resolve 1 (19e point), elle va après Fel Domination.
 
 ## 8. Ce que le moteur doit apprendre
 
