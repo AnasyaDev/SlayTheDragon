@@ -46,6 +46,9 @@ Combat.CONDITIONS.demon = function(c) return Warlock.demon(c) ~= nil end
 -- Montant « demonShards » (« Demon: deal 1 more per Soul Shard. ») : Soul Shards s'il y a un démon, sinon 0.
 Combat.AMOUNTS.demonShards = function(c) return Warlock.demon(c) and (c.player.res or 0) or 0 end
 
+-- Déclencheur « Siphon Life: » (Soul Link ; épiques Leech et Harvest).
+ns.Language.trigger("Siphon Life")
+
 local function stat(c, key, n) Combat.zstat(c, key, n) end
 local function log(c, e) if not c.quiet then Combat.log(c, e) end end
 

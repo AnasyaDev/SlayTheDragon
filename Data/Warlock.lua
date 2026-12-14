@@ -195,10 +195,10 @@ demon("summon_imp", {
 demon("summon_voidwalker", {
   level = 1, name = "Summon Voidwalker", cost = 1, school = "shadow", rarity = "common", path = "demonology",
   payHp = 3, demonAct = "voidwalker", demonN = 2,
-  text = "Demon.\nPay 3 HP.\nEnd of turn: gain 2 Absorb + 1 per Soul Shard.",
-  up = { demonN = 3, text = "Demon.\nPay 3 HP.\nEnd of turn: gain 3 Absorb + 1 per Soul Shard." },
-  up2 = { demonN = 4, text = "Demon.\nPay 3 HP.\nEnd of turn: gain 4 Absorb + 1 per Soul Shard." },
-  up3 = { innate = true, text = "Demon.\nPay 3 HP.\nEnd of turn: gain 4 Absorb + 1 per Soul Shard.\nInnate." },
+  text = "Demon.\nPay 3 HP.\nEnd of turn: +2 Absorb, +1 per Soul Shard.",
+  up = { demonN = 3, text = "Demon.\nPay 3 HP.\nEnd of turn: +3 Absorb, +1 per Soul Shard." },
+  up2 = { demonN = 4, text = "Demon.\nPay 3 HP.\nEnd of turn: +4 Absorb, +1 per Soul Shard." },
+  up3 = { innate = true, text = "Demon.\nPay 3 HP.\nEnd of turn: +4 Absorb, +1 per Soul Shard.\nInnate." },
 })
 
 card("demonbolt", {
@@ -233,10 +233,10 @@ end
 card("soul_link", {
   level = 1, name = "Soul Link", cost = 1, type = "power", school = "shadow", rarity = "uncommon", path = "demonology",
   power = true, effects = {}, hooks = soulLinkHooks(1),
-  text = "Power.\nSiphon Life leaves 1 Soul Shard.",
-  up = { hooks = soulLinkHooks(2), text = "Power.\nSiphon Life leaves 2 Soul Shards." },
-  up2 = { innate = true, text = "Power.\nSiphon Life leaves 2 Soul Shards.\nInnate." },
-  up3 = { hooks = soulLinkHooks(3), text = "Power.\nSiphon Life leaves 3 Soul Shards.\nInnate." },
+  text = "Power.\nSiphon Life: spend 1 fewer Soul Shard.",
+  up = { hooks = soulLinkHooks(2), text = "Power.\nSiphon Life: spend 2 fewer Soul Shards." },
+  up2 = { innate = true, text = "Power.\nSiphon Life: spend 2 fewer Soul Shards.\nInnate." },
+  up3 = { hooks = soulLinkHooks(3), text = "Power.\nSiphon Life: spend 3 fewer Soul Shards.\nInnate." },
 })
 
 card("life_tap", {
