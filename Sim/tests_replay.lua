@@ -89,7 +89,7 @@ end
 
 test("codage des actions : aller-retour, trous nil, refus, notes", function()
   local cases = { { "play", 3, nil, "nospend" }, { "endTurn" }, { "endTurn", 17 }, { "path", 12 },
-    { "campAction", "drink_rum" }, { "potion", 2, 1 }, { "play", 1, 2 } }
+    { "campAction", "drink_rum" }, { "potion", 2, 1 }, { "play", 1, 2 }, { "spell" }, { "spell", 2 } }
   for _, a in ipairs(cases) do
     local s = R.encode(a)
     eq(type(s), "string", "chaîne")
@@ -274,6 +274,40 @@ test("expédition interrompue en plein combat : rejouable jusqu'au dernier coup,
   local res2 = R.replay(rec)
   assert(not res2.diverged, res2.diverged and res2.diverged.why)
   eq(res2.exp.phase, "done")
+end)
+
+test("sort de classe (Warlock, Siphon Life) : action « spell » enregistrée, rejouée, racontée", function()
+  local db = Save.new()
+  assert(Save.start(db, { seed = 53, class = "warlock" }, { date = "d", addon = "test" }))
+  local rng = Rng.stream(53, "policy")
+  local spells = 0
+  for _ = 1, 6000 do
+    local exp = db.current
+    if not exp or exp.phase == "done" or spells >= 3 then break end
+    if exp.phase == "combat" then
+      -- lance Siphon Life dès que possible, sinon une carte au hasard ou la fin du tour
+      local ch = X.choices(exp)
+      local a
+      for _, x in ipairs(ch) do if x[1] == "spell" then a = x end end
+      if a then spells = spells + 1 end
+      a = a or (#ch > 1 and Rng.float(rng) < 0.8 and ch[Rng.int(rng, 1, #ch - 1)] or { "endTurn" })
+      Save.act(db, a)
+    else
+      randomStep(db, rng)
+    end
+  end
+  assert(spells >= 1, "Siphon Life lancée")
+  local back = roundTrip(db, "replay_spell")
+  local rec = back.records[#back.records]
+  local found = false
+  for _, s in ipairs(rec.a) do if type(s) == "string" and s:find("^spell") then found = true end end
+  assert(found, "action enregistrée")
+  local res = R.replay(rec)
+  assert(not res.diverged, res.diverged and res.diverged.why)
+  eq(canon(res.exp), canon(back.current), "même partie")
+  local lines, told = {}, false
+  RP.narrate(rec, function(l) lines[#lines + 1] = l; if l:find("sort Siphon Life", 1, true) then told = true end end)
+  assert(told, "le récit nomme le sort")
 end)
 
 test("borne : 20 expéditions gardées, l'expédition en cours comprise, la plus ancienne retirée", function()

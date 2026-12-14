@@ -84,9 +84,14 @@ test("toutes les cartes ont nom, coût, effets, texte et amélioration", functio
   for id, d in pairs(ns.Cards) do
     -- carte épique : règle en jeu dès le début du combat, sans coût (docs/zones/cartes-de-zone.md)
     assert(d.name and (d.cost or d.rarity == "epic") and d.effects and d.text and d.type and d.rarity, id)
-    assert(d.up and d.up.text, id .. " : amélioration manquante")
-    local u = Card.defById(id, true)
-    assert(u.name:sub(-1) == "+", id)
+    -- sort de classe (classSpell : Siphon Life du Warlock) : jamais amélioré, sa fiche de base à tout palier
+    if d.classSpell then
+      assert(not d.up and Card.defById(id, true).name == d.name, id .. " : sort de classe sans palier")
+    else
+      assert(d.up and d.up.text, id .. " : amélioration manquante")
+      local u = Card.defById(id, true)
+      assert(u.name:sub(-1) == "+", id)
+    end
   end
 end)
 
@@ -347,6 +352,7 @@ end)
 -- Table « Progression par classe » du GDD : niveau 1 = 4 cartes de départ + 6 par voie et 2 bibelots
 -- (dont celui de départ) ; 2, 4, 6 = une carte par voie ; 3 et 5 = un bibelot ; 7 = une rare par voie et
 -- 2 bibelots. Ajouts hors grille, décidés par le joueur : EXTRA[classe][voie][niveau] = cartes en plus.
+-- Le sort de classe (classSpell : Siphon Life du Warlock) est hors de la grille : ni carte de départ ni de voie.
 local EXTRA = {
   rogue = { subtlety = { [3] = 1 } }, -- Nightblade (12/11/2026 : coup de grâce mono-cible de Subtlety)
 }
@@ -361,7 +367,7 @@ test("progression : répartition exacte des cartes et bibelots par niveau, pour 
       local rare7 = {}
       for id, d in pairs(ns.Cards) do
         -- cartes épiques (zone, hors de la grille des niveaux) et variantes : à part
-        if d.class == class and not d.zone and not d.variant then
+        if d.class == class and not d.zone and not d.variant and not d.classSpell then
           assert(type(d.level) == "number" and d.level >= 1 and d.level <= 7, id .. " : level")
           assert(d.rep == nil, id .. " : rep retiré")
           assert(paths[d.path], id .. " : voie")
@@ -404,7 +410,7 @@ test("progression : répartition exacte des cartes et bibelots par niveau, pour 
       assert(start and start.class == class and start.level == 1 and start.noPool, class .. " : bibelot de départ")
     end
   end
-  eq(n, 6, "six classes jouables")
+  eq(n, 7, "sept classes jouables")
 end)
 
 test("récompenses filtrées par niveau de classe", function()
