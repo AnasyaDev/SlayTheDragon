@@ -37,18 +37,28 @@ return function(ns)
     if type(a) == "function" then return a(adviceExp, id) end
     return a and a[id]
   end
+  -- Conseils de la classe jouée (classDef.bot : upgrade, remove).
+  local function botOf(exp)
+    local cd = ns.Classes[exp.class]
+    return cd and cd.bot or {}
+  end
+
+  -- classDef.bot.unique = { [carte] = true } : une copie suffit (Last Breath partagé entre les copies : Major
+  -- Soulstone) ; une fois la carte au deck, note 0 (jamais reprise). Sans liste : rien ne change.
+  local function ownedUnique(id)
+    local uq = adviceExp and botOf(adviceExp).unique
+    if not (uq and uq[id]) then return false end
+    for i = 1, #adviceExp.deck do if adviceExp.deck[i].id == id then return true end end
+    return false
+  end
+
   local function rating(id)
     if onlyPath then
       local d = ns.Cards[id]
       if d and d.path ~= onlyPath and d.path ~= "start" then return 0 end
     end
+    if ownedUnique(id) then return 0 end
     return advised("rating", id) or ns.Run.RATING[id] or 3
-  end
-
-  -- Conseils de la classe jouée (classDef.bot : upgrade, remove).
-  local function botOf(exp)
-    local cd = ns.Classes[exp.class]
-    return cd and cd.bot or {}
   end
   local function adviceOf(exp)
     local b = botOf(exp)

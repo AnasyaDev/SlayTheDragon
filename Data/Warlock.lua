@@ -604,9 +604,11 @@ ns.Classes.warlock = {
       eradication = 5.5, chaos_bolt = 5.5, life_tap = 5.5, summon_imp = 5, summon_infernal = 5, hand_of_guldan = 5,
       soul_swap = 5, soul_rot = 4.5, summon_darkglare = 4.5, rain_of_fire = 4, agony = 3.5, summon_felguard = 3.5,
       soul_fire = 3.5, soul_link = 3,
-      -- quête de classe (proposée une fois le chapitre 2 acquis) : à mesurer
-      major_soulstone = 7,
+      -- quête de classe (proposée une fois le chapitre 2 acquis) : un filet, pas un moteur (mesure du 15/12/2026,
+      -- docs/quetes.md) ; une copie suffit (unique)
+      major_soulstone = 5,
     },
+    unique = { major_soulstone = true },
     upgrade = { corruption = 3, shadow_bolt = 2.5, demon_skin = 2, malefic_grasp = 1.5 },
     remove = { demon_skin = 1, shadow_bolt = 1.5 },
   },
