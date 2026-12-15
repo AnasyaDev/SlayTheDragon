@@ -250,7 +250,7 @@ return function(T)
   test("Swamp : ennemis normaux, groupes et rencontres valides (motifs, ouvertures, Asleep)", function()
     local pools = ns.Encounters.swamp
     for _, key in ipairs({ "easy", "normal", "elite", "boss" }) do assert(#pools[key] > 0, key) end
-    eq(#pools.easy, 4); eq(#pools.normal, 6); eq(#pools.elite, 3); eq(#pools.boss, 1)
+    eq(#pools.easy, 4); eq(#pools.normal, 6); eq(#pools.elite, 3); eq(#pools.boss, 2)
     for _, list in pairs(pools) do
       for _, enc in ipairs(list) do
         for _, spec in ipairs(enc) do
@@ -452,7 +452,7 @@ return function(T)
     eq(n.player.mana, 3)
   end)
 
-  test("Swamp : rencontres (8, décors de la zone, Sleeping Camp pose Asleep 3 à tout le groupe)", function()
+  test("Swamp : rencontres (15, décors de la zone, Sleeping Camp pose Asleep 3 à tout le groupe)", function()
     local n = 0
     for id, ev in pairs(ns.Events) do
       if ev.zone == "swamp" then
@@ -460,7 +460,7 @@ return function(T)
         assert(ns.Zones.swamp.scenes[ev.scene:gsub("^swamp_", "")] or ev.scene:find("^swamp_"), id)
       end
     end
-    eq(n, 8)
+    eq(n, 8 + 2 + 4 + 1, "rencontres locales, débuts de voyage, arrivées et phénomène")
     local exp = X.new({ seed = 4, class = "warrior", zone = "swamp", unlocks = { level = 7, common = 7 }, quiet = true })
     if exp.phase == "start" then X.act(exp, { "skipStartRelic" }) end
     exp.node, exp.phase = exp.map.start[1], "map"

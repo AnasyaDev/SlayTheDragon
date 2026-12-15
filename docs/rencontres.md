@@ -18,6 +18,8 @@
 de l'Ouest (Défias, Rivepatte, murlocs, fermes, Colline des sentinelles, Ruisselune, phare,
 moissonneurs, chercheurs d'or).
 
+Les [rencontres liées](rencontres-liees.md) ajoutent trois départs dans la Marche, dont le chariot bleu. Leurs suites se jouent plus loin dans la même expédition.
+
 ## Règles de conception
 
 - **Ce qui relève du jeu est annoncé.** Le texte reste une voix de personnage (2 à 3 phrases),

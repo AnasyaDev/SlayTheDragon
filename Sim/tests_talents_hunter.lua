@@ -88,7 +88,7 @@ test("arbre du Hunter : 14 nœuds, 24 points, 4 rangées, un Specialization, ord
   eq(t.byId.natural_mending.row, 4); eq(t.byId.animal_handler.ranks, 1); eq(t.byId.go_for_the_throat.ranks, 1)
   eq(t.byId.deterrence.ranks, 1)
   eq(t.byId.kindred_spirits.text[2], ("Start of combat against elites and bosses: +%d Frenzy."):format(2 * HT.kindred))
-  eq(t.byId.unleashed_fury.text[1], ("Pet attacks against elites and bosses deal %d more."):format(HT.fury))
+  eq(t.byId.unleashed_fury.text[1], ("Against elites and bosses, pet attacks deal %d more. Deadeye gains this bonus per Aim."):format(HT.fury))
   eq(t.byId.go_for_the_throat.text[1], ("Start of turn with %d Frenzy or more: +1 mana."):format(HT.throatAt))
   -- un nœud « une fois par expédition » en rangée 4
   eq(t.byId.deterrence.row, 4)

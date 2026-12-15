@@ -165,30 +165,56 @@ function Card.collectible(d)
   return d ~= nil and not d.variant
 end
 
--- Transformations d'un deck { {id, up}, … } par son épique : la carte épique (la première du deck) peut
--- porter transforms = { [id_origine] = id_variante } (sur sa définition de base ou améliorée) ; tant
--- qu'elle est dans le deck, chaque carte d'origine est remplacée par sa variante, qui garde l'état
--- amélioré de l'originale (si la variante a une amélioration). Renvoie le deck lui-même s'il n'y a rien à
--- transformer (aucune copie : sans épique, rien ne change), sinon une copie alignée (même ordre, même
--- longueur ; champ from = id d'origine).
+-- Les épiques de règle fournissent leurs variantes au palier possédé.
+-- La légendaire a priorité si plusieurs effets transforment la même carte.
 function Card.transformsOf(deck)
+  local map, legendary, alternates
   for i = 1, #deck do
-    local base = ns.Cards[deck[i].id]
-    if base and base.rarity == "epic" and not base.temporary then
-      local d = Card.defById(deck[i].id, math.min(Card.level(deck[i]), Card.tiers(deck[i].id)))
-      return d.transforms
+    local inst = deck[i]
+    local base = ns.Cards[inst.id]
+    if Card.isLegendary(base) then
+      legendary, alternates = base.transforms, base.alternates
+    elseif Card.isRuleEpic(base) then
+      local d = Card.defById(inst.id, math.min(Card.level(inst), Card.tiers(inst.id)))
+      if d.transforms then
+        if not map then map = d.transforms
+        else
+          map = ns.Util.copyMap(map)
+          for k, v in pairs(d.transforms) do map[k] = v end
+        end
+      end
     end
   end
-  return nil
+  if not map or not legendary then return map or legendary, alternates end
+  map = ns.Util.copyMap(map)
+  for k, v in pairs(legendary) do map[k] = v end
+  return map, alternates
+end
+
+-- Le côté d'une carte dépend de son rang dans le deck, avant le mélange.
+-- Les récompenses et la boutique annoncent le côté de la prochaine copie.
+function Card.nextVariant(deck, id)
+  local map, alternates = Card.transformsOf(deck)
+  if alternates and alternates[id] then
+    local n = 0
+    for _, t in ipairs(deck) do if t.id == id then n = n + 1 end end
+    if n % 2 == 1 then return alternates[id] end
+  end
+  return map and map[id]
 end
 
 function Card.applyTransforms(deck)
-  local map = Card.transformsOf(deck)
+  local map, alternates = Card.transformsOf(deck)
+  local seen = alternates and {}
   if not map or next(map) == nil then return deck end
   local out = {}
   for i = 1, #deck do
     local card = deck[i]
     local v = map[card.id]
+    if alternates and alternates[card.id] then
+      if seen[card.id] then v = alternates[card.id] end
+      seen[card.id] = not seen[card.id]
+    end
     local vd = v and not Card.locked(ns.Cards[card.id]) and ns.Cards[v]
     if vd then
       -- la variante garde le palier de l'originale, borné à ses propres paliers écrits

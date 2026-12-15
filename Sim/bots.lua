@@ -252,16 +252,17 @@ return function(ns)
     return v
   end
 
-  -- Valeur attendue d'une incantation en cours (résolue au prochain tour).
-  function Bots.castValue(c)
+  -- Valeur attendue des effets au prochain tour (incantation ou Sablier).
+  local function pendingValue(c, d)
     local p = c.player
-    local d = Card.def(p.cast.card)
     local alive = 0
     for i = 1, #c.enemies do if not c.enemies[i].dead then alive = alive + 1 end end
     local v = 0
     for i = 1, #d.effects do
       local e = d.effects[i]
-      if e[1] == "damage" then
+      if e[1] == "cinderHit" then
+        v = v + e[2] * (e.times or 1) * W.enemyHp + 7 * W.hp * 0.5
+      elseif e[1] == "damage" then
         v = v + e[2] * (e.times or 1) * (e.all and alive or 1) * W.enemyHp
       elseif e[1] == "heal" then
         v = v + math.min(e[2], p.maxHp - p.hp) * W.hp
@@ -274,6 +275,15 @@ return function(ns)
       end
     end
     return v * W.castRisk
+  end
+
+  function Bots.castValue(c)
+    local p = c.player
+    local v = pendingValue(c, Card.def(p.cast.card))
+    if p.castMore then
+      for _, cast in ipairs(p.castMore) do v = v + pendingValue(c, Card.def(cast.card)) end
+    end
+    return v
   end
 
   -- Valeur d'un point de ressource de classe (conseil de la classe : classDef.bot.resValue).
@@ -296,13 +306,32 @@ return function(ns)
     return v
   end
 
+  -- Un compagnon sauvé gardera ses attaques et ses PV au combat suivant.
+  -- Un soin au dernier tour ne vaut rien si tout le monde survit déjà.
+  local function partyValue(c, won)
+    local score = 0
+    for _, u in ipairs(c.party) do
+      if not u.dead then
+        score = score + (won and 1200 or 120)
+        if not won then score = score + u.hp * 3 + math.min(u.maxHp - u.hp, u.st.regen or 0) * 2 end
+      end
+    end
+    if c.tally and c.spell then
+      if c.spell.id == "grove_intercept" then score = score + (c.tally.partyGuard or 0) * 35
+      elseif c.spell.id == "lifeline" and not (c.legendary and Card.def(c.legendary).party)
+        and c.tally.partyHeal then score = score + 50 end
+    end
+    return score
+  end
+
   local function evaluate(c)
     if c.result == "lost" then return -1e9 end
     local p = c.player
     if c.result == "won" then
-      return 1e6 + (p.hp + (c.talents and talentBot(c, true) or 0)) * 100 + potionsValue(c) * 10
+      return 1e6 + (c.party and partyValue(c, true) or 0) + (p.hp + (c.talents and talentBot(c, true) or 0)) * 100 + potionsValue(c) * 10
     end
     local s = p.hp * W.hp + potionsValue(c)
+    if c.party then s = s + partyValue(c, false) end
     for i = 1, #c.enemies do
       local e = c.enemies[i]
       if not e.dead then
@@ -326,6 +355,10 @@ return function(ns)
       + math.min(regen * (regen + 1) / 2, p.maxHp - p.hp) * W.hp * W.regen + powersValue(c)
       - selfPain * (selfPain + 1) / 2 * W.hp * 0.8
     if p.cast then s = s + Bots.castValue(c) end
+    local rs = c.relicState
+    if rs and rs.hourglassId then
+      s = s + pendingValue(c, Card.defById(rs.hourglassId, rs.hourglassUp))
+    end
     -- Strength du joueur (Guerrier) : environ six coups encore à porter dans le combat
     s = s + (p.st.force or 0) * W.force
     -- valeur propre à la classe (état de classe, familier, formes…) : ns.ClassRules[classe].botValue
@@ -379,6 +412,22 @@ return function(ns)
     end
     n = n + 1
     parts[n] = c.result or ""
+    local rs = c.relicState
+    if rs and rs.hourglassId then
+      n = n + 1
+      parts[n] = table.concat({ rs.hourglassId, Card.level(rs.hourglassUp),
+        rs.hourglassEnemy or 0, rs.hourglassAlly or 0 }, ":")
+    end
+    if rs and rs.anvilRound == c.round then n = n + 1 parts[n] = "anvil" end
+    if c.party then
+      n = n + 1
+      parts[n] = table.concat({ c.party.mark or 0, c.party.guard and 1 or 0,
+        p.cast and p.cast.ally or 0, p.oakWard or 0 }, ":")
+      for _, u in ipairs(c.party) do
+        n = n + 1
+        parts[n] = u.dead and "dead" or table.concat({ u.hp, u.block, u.st.regen or 0, u.bond or 0, u.oakWard or 0 }, ":")
+      end
+    end
     -- état propre à la classe qui distingue deux positions (ns.ClassRules[classe].botKey) ; une clé nil
     -- n'ajoute rien
     local cr = ns.ClassRules[c.class]
@@ -440,12 +489,23 @@ return function(ns)
   Bots.legalActs, Bots.doAct, Bots.toAction = legalActs, doAct, toAction
 
   local function actionRef(c, a)
+    if a[1] == 0 and Card.def(c.spell).target == "trap" then
+      return { spell = true, trap = c.traps[a[2]].card.uid }
+    end
+    if a[2] and Card.def(actInst(c, a)).target == "ally" then
+      if a[1] == 0 then return { spell = true, ally = a[2] } end
+      return { uid = c.hand[a[1]].uid, ally = a[2], nospend = a[3] or nil }
+    end
     if a[1] == 0 then return { spell = true, target = a[2] and c.enemies[a[2]].uid } end
     local inst = c.hand[a[1]]
     return { uid = inst.uid, target = a[2] and c.enemies[a[2]].uid, nospend = a[3] or nil }
   end
 
   local function resolveRef(c, ref)
+    if ref.ally then
+      local u = ns.Party.unit(c, ref.ally)
+      if not u or u.dead then return nil end
+    end
     if ref.potion then
       local slot
       for i = 1, #c.player.potions do
@@ -463,13 +523,19 @@ return function(ns)
     end
     if ref.spell then
       if not Combat.canCastSpell(c) then return nil end
+      if ref.trap then
+        for i, t in ipairs(c.traps) do
+          if t.card.uid == ref.trap then return { "spell", i } end
+        end
+        return nil
+      end
       local tIdx
       if ref.target then
         local e, j = Combat.enemyByUid(c, ref.target)
         if not e or e.dead then return nil end
         tIdx = j
       end
-      return { "spell", tIdx }
+      return { "spell", ref.ally or tIdx }
     end
     local idx
     for i = 1, #c.hand do
@@ -481,6 +547,7 @@ return function(ns)
       local e, j = Combat.enemyByUid(c, ref.target)
       if not e or e.dead then return nil end
       tIdx = j
+    elseif ref.ally then tIdx = ref.ally
     elseif Combat.needsTarget(c.hand[idx], c) then
       return nil
     end
@@ -691,7 +758,7 @@ return function(ns)
     local t = inPlace and s or Combat.clone(s)
     Combat.endPlayerTurn(t)
     if not t.result then
-      if real then Combat.enemyPhase(t) else readIntents(t) end
+      if real or t.party then Combat.enemyPhase(t) else readIntents(t) end
     end
     local v = evaluate(t)
     if not t.result and H.combo < 1 then v = v - (1 - H.combo) * (t.player.res or 0) * resValue(t) end

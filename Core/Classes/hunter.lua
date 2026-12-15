@@ -126,6 +126,7 @@ end
 -- vivants petLess de moins ; journal « pet_attack », +1 Frenzy (sauf Surge), événement « onPetAttack ».
 function Hunter.petAttack(c, why, frenzy)
   if c.result then return 0 end
+  if c.legendary and c.legendary.id == 'perfect_shot' then Hunter.scout(c, 1) return 0 end
   if not Hunter.petPresent(c) then return 0 end
   local t = Hunter.petTarget(c)
   if not t then return 0 end
@@ -241,12 +242,21 @@ ns.ClassRules.hunter = {
   botKey = function(c)
     local ids = {}
     for i = 1, #c.traps do ids[i] = c.traps[i].card.id end
-    return tostring(c.player.lastTarget or 0) .. ":" .. table.concat(ids, ",") .. ":" .. (c.player.st.force or 0)
+    local k = tostring(c.player.lastTarget or 0) .. ":" .. table.concat(ids, ",") .. ":" .. (c.player.st.force or 0)
+    local s = c.cls
+    if s.aim then
+      k = k .. ":" .. s.aim .. ":" .. (s.sight or 0) .. (s.steady and ":s" or "")
+        .. (s.legendRound == c.round and ":f" or "")
+    end
+    return k
   end,
   -- Bots : une Trap encore posée après le tour ennemi vaudra à la prochaine attaque ; Careful Aim d'une
   -- incantation en cours (Bots.castValue ne compte que la valeur de base).
   botValue = function(c, W)
     local v = #c.traps * Hunter.TRAP_VALUE
+    -- Après le repérage de fin de tour, ces points serviront au prochain tir.
+    -- Décote pour un changement de cible ou la fin du combat.
+    if (c.cls.aim or 0) > 0 then v = v + 0.85 * Hunter.sightDamage(c) * W.enemyHp end
     -- épique en jeu : le Frenzy gardé vaut plus quand il protège (Roar of Sacrifice) ou s'ajoute à chaque
     -- coup des Attacks (Lone Wolf) ; Hunter.EPIC_RES[id] = valeur en plus d'un point (unités de Bots.W)
     if c.moreEpics then

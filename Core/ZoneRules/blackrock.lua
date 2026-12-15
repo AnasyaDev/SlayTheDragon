@@ -327,7 +327,11 @@ ZR.define("blackrock", {
     end,
 
     onCombatEnd = function(c, z, result)
-      if c.kind == "boss" and result == "won" then stat(c, "nefarianSlain") end
+      if c.kind == "boss" and result == "won" then
+        for _, e in ipairs(c.enemies) do
+          if e.boss and e.dead then stat(c, e.id .. "Slain") end
+        end
+      end
     end,
   },
 

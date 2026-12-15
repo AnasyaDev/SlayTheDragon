@@ -1,5 +1,5 @@
 -- Histoires des quêtes de classe (docs/quetes.md ; moteur : Core/Quests.lua). Une histoire par voie de classe, trois
--- chapitres ; aujourd'hui : Warlock Affliction. Les cartes et bibelots des chapitres sont dans le fichier de la
+-- chapitres. Les sept autres histoires se trouvent dans Data/ClassStories.lua. Les cartes et bibelots des chapitres sont dans le fichier de la
 -- classe (Data/Warlock.lua : Sealed Grimoire, Summon Doomguard, Hollow Soulstone, Major Soulstone, Ritual Candles,
 -- Everlasting Affliction) ; ici : l'histoire, ses rencontres (node = true : ouvertes seulement par la case de
 -- quête, jamais tirées ; quest = { histoire, chapitre } : habillage ; sans champ zone : la zone est celle du
@@ -19,9 +19,9 @@ Quest.define("warlock_affliction", {
   name = "The Darkbinder's Pact", npc = "Gakin the Darkbinder",
   legendary = "everlasting_affliction",
   chapters = {
-    -- 1. Westfall : gagner un combat sans jouer d'Attack, le grimoire au deck ; il devient Summon Doomguard.
+    -- 1. Westfall : battre un élite ou un boss sans jouer d'Attack, le grimoire au deck ; il devient Summon Doomguard.
     { zone = "westfall", event = "quest_sealed_grimoire", item = { card = "sealed_grimoire" },
-      goal = { "winWithout", "attack" },
+      goal = { "winWithout", "attack", kinds = { elite = true, boss = true } },
       reward = { { "transform", "summon_doomguard" } } },
     -- 2. Duskwood : 5 puis 15 ennemis tués par un tic de DoT dans la même expédition, la pierre portée ; Major
     --    Soulstone entre au deck.
@@ -41,14 +41,14 @@ event("quest_sealed_grimoire", {
   name = "The Sealed Grimoire", tier = 0, rarity = "story", node = true,
   quest = { "warlock_affliction", 1 },
   speaker = "Gakin the Darkbinder", npc = "gakin", scene = "ruins",
-  text = "\"The Defias were hiding this grimoire in a farmhouse cellar. The seal does not break for me, and I have "
-    .. "tried every ritual I know. Take it, or sell it back to me.\"",
+  text = "\"The Defias hid this grimoire in a farmhouse cellar. I've tried every ritual I know, but the seal holds. "
+    .. "Take it and see if you can open it, or sell it to another warlock.\"",
   choices = {
     { label = "Take the grimoire", outcome = "Quest card: Sealed Grimoire.",
       result = "Gakin hands over the grimoire. \"If it opens for you, the ritual inside is yours.\"",
       effects = { { "questTake" } } },
-    { label = "Sell it to Gakin", outcome = "+40g. No class quest this expedition.",
-      result = "Gakin counts out the coins and puts the grimoire away.",
+    { label = "Sell it to another warlock", outcome = "+40g. No class quest this expedition.",
+      result = "A warlock at the inn counts out forty gold and slips the grimoire into his satchel.",
       effects = { { "gold", 40 }, { "questDecline" } } },
   },
 })
@@ -90,14 +90,26 @@ event("quest_ritual_candles", {
 -- Doomguard (chapitre 3) : élite du rang de la Swamp of Sorrows (108 à 116 PV). Doom Bolt est une incantation
 -- (interruptible) ; sous la moitié de ses PV, il gagne Strength 3.
 E.doomguard = {
-  name = "Doomguard", hp = 110, elite = true,
+  name = "Doomguard", hp = 116, elite = true,
   moves = {
-    cleave = { name = "Cleave", intent = "attack", actions = { { "attack", 13 } } },
+    cleave = { name = "Mortal Cleave", intent = "attack", actions = { { "attack", 14 }, { "debuff", "mortal_wound", 2 } } },
     cripple = { name = "Cripple", intent = "debuff", actions = { { "attack", 6 }, { "debuff", "demoralized", 1 } } },
-    doom_bolt = { name = "Doom Bolt", intent = "cast", cast = true, actions = { { "attack", 18 } } },
+    doom_bolt = { name = "Doom Bolt", intent = "cast", cast = true,
+      actions = { { "attack", 24 }, { "debuff", "mortal_wound", 3 } } },
   },
   pattern = { "cleave", "cripple", "doom_bolt" },
   phases = {
-    { at = 0.5, name = "Unbound", text = "Below 50% HP: gains Strength 3.", enter = { { "buff", "force", 3 } } },
+    { at = 0.5, name = "Unbound", text = "Below 50% HP: gains Strength 3 and casts Doom Bolt.",
+      open = "doom_bolt", enter = { { "buff", "force", 3 } } },
   },
 }
+
+-- Mortal Wound agit aussi sur la prévisualisation des soins. Dans les Wetlands la
+-- règle locale l'applique déjà. Ne pas activer les autres pouvoirs des Dragonmaw.
+ns.ZoneRule.define("ritual", {
+  always = function(opts)
+    return opts and opts.zone ~= "wetlands" and opts.encounter and opts.encounter[1]
+      and ns.Combat.specId(opts.encounter[1]) == "doomguard"
+  end,
+  hooks = { heal = ns.ZoneRule.mortalWoundHeal },
+})

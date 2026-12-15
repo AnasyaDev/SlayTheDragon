@@ -130,7 +130,19 @@ ns.ClassRules.rogue = {
   },
   -- Bots : charges de Parry et Stealth distinguent deux positions (absents de la clé commune).
   botKey = function(c)
-    return (c.player.st.parry or 0) .. ":" .. (c.player.st.stealth or 0)
+    local key = (c.player.st.parry or 0) .. ":" .. (c.player.st.stealth or 0)
+    if not c.legendary then return key end
+    local f = c.cls
+    local id = c.legendary.id
+    if id == "loaded_coin" then
+      key = key .. (f.tails and ":T" or ":H") .. (f.palm and "p" or "") .. (f.coinLock == c.round and "l" or "")
+    elseif id == "shadow_behind" then
+      key = key .. ":" .. (f.echoTarget or 0) .. ":" .. (f.echoDamage or 0) .. (f.echoRound == c.round and "r" or "")
+    elseif id == "last_whisper" then
+      key = key .. ":" .. (f.contagion or 0)
+      for _, e in ipairs(c.enemies) do if e.protectRound == c.round then key = key .. ":" .. e.uid end end
+    end
+    return key
   end,
   -- Valeur des charges de Parry restantes après le tour ennemi (un coup paré plus tard, environ 5 PV)
   -- et de Stealth (bonus de la prochaine Attack, environ 8 dégâts) ; correction propre à l'épique du deck

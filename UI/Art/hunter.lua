@@ -16,6 +16,7 @@ local cards = {
   disengage        = I("Ability_Rogue_Feint"),
   serpent_sting    = I("Ability_Hunter_Quickshot"),
   freezing_trap    = I("Spell_Frost_ChainsOfIce"),
+  snare_wire       = I("Ability_Hunter_TrapLauncher"),
   kill_command     = I("Ability_Hunter_KillCommand"),
   cobra_shot       = I("Ability_Hunter_CobraShot"),
   barbed_shot      = I("Ability_Hunter_BarbedShot"),
@@ -250,7 +251,7 @@ function V.build(host, view)
   local function showPet() Scene.showModel(pet, Art.pet, "pet:hunter", { facing = 0.9 }) end
   host:SetScript("OnShow", function()
     local c = ns.Controller.combat and ns.Controller.combat()
-    if c and c.class == "hunter" and not ns.Hunter.petPresent(c) then pet:Hide() return end
+    if c and c.class == "hunter" and (c.cls.aim ~= nil or not ns.Hunter.petPresent(c)) then pet:Hide() return end
     pet:Show()
     showPet()
   end)
@@ -273,7 +274,11 @@ function V.build(host, view)
   -- Traps posées : trois cases au plus, devant les pieds du héros
   host.traps = {}
   for i = 1, 3 do
-    local tk = CreateFrame("Frame", nil, host)
+    local tk = CreateFrame("Button", nil, host)
+    tk:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    tk:SetScript("OnClick", function(self, button)
+      if view.trapSpell then view:CastSpell(button, self.index) end
+    end)
     Scene.at(tk, parent, HERO_X - (3 * TRAP_SIZE + 2 * TRAP_GAP) / 2 + (i - 1) * (TRAP_SIZE + TRAP_GAP), TRAP_Y,
       TRAP_SIZE, TRAP_SIZE)
     tk:SetFrameLevel(host:GetFrameLevel() + 20)
@@ -284,6 +289,11 @@ function V.build(host, view)
       if not f.inst then return end
       W.fillCardTooltip(tt, f.inst.id, f.inst.up, { full = true })
       tt:AddLine(" ")
+      if view.c and view.c.cls.snare then
+        tt:AddLine(f.index == 1 and "Triggers on a direct attack." or "Triggers on a cast or buff.", 1, 0.82, 0)
+        if view.trapSpell then tt:AddLine("Click to spring this Trap.", 0.6, 1, 0.6) end
+        return
+      end
       tt:AddLine(f.index == 1 and "Triggers on the next enemy attack." or ("Triggers on enemy attack " .. f.index .. "."),
         1, 0.82, 0, true)
     end, "ANCHOR_TOP")
@@ -295,13 +305,18 @@ end
 -- note de l'épique sur son jeton des états du héros (aucun texte sur la scène)
 function V.tokens(c, list)
   ns.Widgets.noteEpics(c, list, Art.hunterEpicLine)
+  if c.cls.aim ~= nil then
+    local enemy = ns.Hunter.petTarget(c)
+    list[#list + 1] = { key = "hunter:aim", icon = Art.cards.hunters_mark, n = c.cls.aim .. "/3",
+      info = { title = "Aim", text = "Scouting " .. (enemy and ns.Combat.enemyName(enemy) or "the field") .. ". Switching targets loses 1 Aim." } }
+  end
 end
 
 function V.render(host, c, view)
   local W = ns.Widgets
   -- sans familier (Lone Wolf) : ni figure, ni nom, ni marqueur de cible
   local present = ns.Hunter.petPresent(c)
-  if present then host.pet:Show() else host.pet:Hide() end
+  if present and c.cls.aim == nil then host.pet:Show() else host.pet:Hide() end
   -- Traps
   for i = 1, #host.traps do
     local tk, tr = host.traps[i], c.traps[i]
@@ -315,7 +330,9 @@ function V.render(host, c, view)
     end
   end
   -- cible du familier
-  local t = (present and not c.result) and ns.Hunter.petTarget(c) or nil
+  local t = ((present or c.cls.aim ~= nil) and not c.result) and ns.Hunter.petTarget(c) or nil
+  W.setIcon(host.mark.icon, c.cls.aim ~= nil and Art.cards.hunters_mark or Art.petMark,
+    c.cls.aim ~= nil and "hunter:mark" or "ui:petmark")
   local s = t and view.slotOf and view.slotOf[t.uid]
   if s and s.tag and s:IsShown() then
     host.mark:ClearAllPoints()

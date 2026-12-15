@@ -572,23 +572,15 @@ test("montée de niveau : résumé, ce qui vient d'être débloqué, expédition
   eq(s3.levelBefore, s3.levelAfter); eq(#s3.unlocked.cards, 0); eq(#s3.unlocked.relics, 0)
 end)
 
-test("clés mythiques : +1 à la 1re victoire complète, +N ouvre +N+1, plafond +5", function()
+test("mode normal : Nefarian ne donne plus de clé, même à un ancien détenteur", function()
   local meta = Meta.new()
-  local function finish(key, result)
-    local exp = newExp({ key = key })
-    exp.result = result
-    return Meta.record(meta, exp)
-  end
-  eq(Meta.newExpedition(meta, { key = 1 }), nil, "clé verrouillée")
-  eq(finish(0, "won").keyUnlocked, 1)
-  eq(finish(0, "won").keyUnlocked, nil, "rien de neuf")
-  eq(finish(1, "won").keyUnlocked, 2)
-  eq(finish(2, "lost").keyUnlocked, nil)
-  eq(Meta.keyMax(meta, "priest"), 2)
-  for k = 2, 6 do finish(math.min(k, 5), "won") end
-  eq(Meta.keyMax(meta, "priest"), 5)
-  eq(Meta.bestKey(meta, "priest"), 5); eq(meta.classes.priest.bestKey, 5)
-  assert(Meta.newExpedition(meta, { key = 5 }))
+  local exp = assert(Meta.newExpedition(meta, {}))
+  exp.result = "won"
+  eq(Meta.record(meta, exp).keyUnlocked, nil)
+  eq(Meta.keyMax(meta, "priest"), 0)
+  meta.classes.priest.keyMax = 5
+  eq(Meta.newExpedition(meta, { key = 5 }), nil)
+  eq(Meta.heroicOpen(meta), false)
 end)
 
 test("affixes : cumul et transmission au combat", function()
@@ -782,12 +774,13 @@ test("fin d'expédition : journal, méta, clé", function()
   eq(entry.result, "won")
   eq(entry.seed, 4)
   eq(#entry.deck, 10)
-  eq(s.keyUnlocked, 1)
+  eq(s.keyUnlocked, nil)
+  eq(entry.mode, "normal")
   eq(db.meta.classes.priest.xp, s.xp)
   eq(entry.xp, s.xp)
   assert(Save.validate(db))
-  local e2 = assert(Save.start(db, { seed = 6, key = 1 }))
-  eq(e2.key, 1)
+  local e2 = assert(Save.start(db, { seed = 6 }))
+  eq(e2.mode, "normal")
   Save.abandon(db, 2)
   eq(db.journal[2].result, "abandoned")
 end)
@@ -867,7 +860,7 @@ test("rencontres : données complètes (familles, décor, réponses, effets, con
     end
     assert(free, id .. " : aucune réponse toujours possible")
   end
-  assert(fam.common >= 8 and fam.common <= 10, "ordinaires : " .. fam.common)
+  eq(fam.common, 14, "10 ordinaires, 3 débuts de voyage et le phénomène")
   eq(fam.rare, 2, "rares")
   assert(fam.story >= 1, "histoires")
   assert(tier0 >= 5, "ordinaires au palier 0 : " .. tier0)
@@ -1111,7 +1104,15 @@ test("rencontres : PV jamais sous 1 hors combat, PV max cohérents", function()
   for id, ev in pairs(ns.Events) do
     for ci = 1, #ev.choices do
       for _, lucky in ipairs({ true, false }) do
-        local exp = newExp({ zone = ev.zone }) -- rencontre d'une zone : dans sa zone
+        local opts = { zone = ev.zone }
+        -- Les réponses propres à une classe ou à une légendaire s'exercent avec le bon deck.
+        if ev.journey then
+          for _, gate in ipairs(ev.choices[ci].when or {}) do
+            if gate[1] == "journeyClass" then opts.class = gate[2] end
+            if gate[1] == "card" then opts.path, opts.class = gate[2], ns.Cards[gate[2]].class end
+          end
+        end
+        local exp = newExp(opts)
         -- rencontre de quête de classe : la quête de son chapitre, personnage pas encore vu
         if ev.quest then
           exp.quest = { story = ev.quest[1], chapter = ev.quest[2], zone = ev.zone, status = "pending", progress = 0,
@@ -1354,7 +1355,7 @@ test("sauvegarde v2 -> v4 : Démence du combat en cours devenue ressource de cla
   local v2 = { version = 2, meta = { league = 10, runs = 1, classes = { priest = { rep = 10, runs = 1, wins = 0,
     keyMax = 0, bestKey = -1 } }, flags = {} }, current = cur, journal = {} }
   local db, note = Save.migrate(reload(v2))
-  eq(note, "migrated"); eq(db.version, 10); eq(Save.VERSION, 10); eq(X.VERSION, 9)
+  eq(note, "migrated"); eq(db.version, Save.VERSION); eq(Save.VERSION, 12); eq(X.VERSION, 9)
   local m = db.current
   assert(m, "expédition gardée")
   eq(m.version, X.VERSION); eq(m.zone, "westfall"); eq(m.combat.player.res, 3); eq(m.combat.player.demence, nil)
@@ -2021,7 +2022,7 @@ end)
 
 test("sauvegarde v7 -> v8 : expédition d'une seule zone en cours, continue dans sa zone puis enchaîne", function()
   -- expédition v7 dans la zone 3 (Wetlands), arrêtée en plein parcours
-  local cur = X.new({ seed = 52, class = "rogue", zone = "wetlands", quiet = true })
+  local cur = X.new({ seed = 52, class = "rogue", zone = "wetlands", quiet = true, roads = false })
   enter(cur, "combat")
   winCombat(cur)
   if cur.phase == "reward" then assert(X.act(cur, { "leave" })) end
@@ -2138,26 +2139,20 @@ test("zones : commun débloqué par la première victoire du compte dans une zon
   eq(s2.zoneWon, true); eq(s2.accountZone, nil, "le compte avait déjà gagné Westfall"); eq(s2.common, nil)
 end)
 
-test("clés : une par classe pour toute l'expédition, +N ouverte en battant Nefarian à +N−1", function()
+test("clés archivées : paliers historiques conservés, nouvelles expéditions sans clé", function()
   local db = Save.new()
   local m = db.meta
-  -- boss de zone battus, Nefarian pas : aucune clé
-  local s0 = finishIn(db, "mage", "steppes", 0)
-  eq(s0.keyUnlocked, nil); eq(Meta.keyMax(m, "mage"), 0)
   for k = 0, 2 do finishIn(db, "mage", LAST, k) end
-  eq(Meta.keyMax(m, "mage"), 3, "Mage : +3 ouverte")
-  eq(Meta.bestKey(m, "mage"), 2); eq(Meta.bestKey(m, "mage", "westfall"), 2, "meilleure clé du boss de Westfall")
-  eq(Meta.keyMax(m, "priest"), 0, "rien pour le Prêtre")
+  eq(Meta.bestKey(m, "mage"), 2)
+  eq(Meta.bestKey(m, "mage", "westfall"), 2)
   local e, why = Save.start(db, { seed = 6, class = "priest", key = 1 })
-  eq(e, nil); eq(why, "key locked")
-  local x = assert(Save.start(db, { seed = 7, class = "mage", key = 3 }))
-  eq(x.zone, "westfall"); eq(table.concat(x.affixes, ","), "fortified,tyrannical,bolstering")
-  db.current = nil
-  -- défaite à Blackrock à +3 : pas de +4
-  eq(finishIn(db, "mage", LAST, 3, "lost").keyUnlocked, nil); eq(Meta.keyMax(m, "mage"), 3)
+  eq(e, nil); eq(why, "key retired")
+  eq(finishIn(db, "mage", LAST, 3, "lost").keyUnlocked, nil)
   local s = finishIn(db, "mage", LAST, 3)
-  eq(s.keyUnlocked, 4); eq(m.classes.mage.keyMax, 4); eq(m.classes.mage.bestKey, 3)
-  -- affixes inchangés
+  eq(s.keyUnlocked, nil); eq(m.classes.mage.bestKey, 3)
+  local x = assert(Save.start(db, { seed = 7, class = "mage" }))
+  eq(x.zone, "westfall"); eq(#x.affixes, 0)
+  eq(Meta.relicRank(m.classes.mage.zones.westfall), 2)
   eq(#Meta.affixesFor(5), 5); eq(Meta.MAX_KEY, 5)
 end)
 
@@ -2171,12 +2166,12 @@ test("clés : bibelot de clé d'une zone débloqué en battant le boss de CETTE 
   eq(X.unlocked(exp, ns.Relics.test_key3), false, "Westfall gagnée à +2 seulement")
   eq(count(X.relicPool(exp), "test_key3"), 0)
   local db = Save.new()
-  for k = 0, 2 do eq(#finishIn(db, "priest", "westfall", k).keyRelics, 0) end
+  for k = 0, 2 do eq(#finishIn(db, "priest", "westfall", k).keyRelics, k == 1 and 1 or 0) end
   -- à +3, mort à Westfall : son boss n'est pas battu, rien
   eq(#finishIn(db, "priest", "westfall", 3, "lost").keyRelics, 0)
   local s = finishIn(db, "priest", "westfall", 3)
-  eq(table.concat(s.keyRelics, ","), "test_key3", "annoncé en fin d'expédition")
-  eq(table.concat(s.zones[1].keyRelics, ","), "test_key3", "au boss de Westfall")
+  eq(count(s.keyRelics, "test_key3"), 1, "annoncé en fin d'expédition")
+  eq(count(s.zones[1].keyRelics, "test_key3"), 1, "au boss de Westfall")
   eq(#finishIn(db, "priest", "westfall", 3).keyRelics, 0, "une seule fois")
   local p = assert(Save.start(db, { seed = 8, class = "priest" }))
   eq(count(X.relicPool(p), "test_key3"), 1, "dans le tirage du Prêtre")
@@ -2418,7 +2413,7 @@ do
       journal = { { result = "lost", class = "priest", zone = "westfall", deck = { { id = "smite", up = true },
         { id = "smite", up = false } } }, "bogus" } }
     local db, note = Save.migrate(reload(v6))
-    eq(note, "migrated"); eq(db.version, 10); eq(Save.VERSION, 10); eq(X.VERSION, 9)
+    eq(note, "migrated"); eq(db.version, Save.VERSION); eq(Save.VERSION, 12); eq(X.VERSION, 9)
     local x = db.current
     assert(x, "expédition gardée")
     eq(x.version, 9)
@@ -2811,6 +2806,32 @@ test("bot human, decksize=N : désactivé = mêmes décisions, activé = deck pl
   end
   assert(bigger > 0, "plafond sans effet sur le deck")
   assert(refused > 0, "aucune récompense refusée deck plein")
+end)
+
+test("Profil de progression : une expédition utilise les acquis réels du compte", function()
+  local m = Meta.new()
+  local opts = { account = m, class = "warlock", seed = 41, bot = "greedy" }
+  opts.legendary = "everlasting_affliction"
+  local ok, err = pcall(ns.SimExpedition.play, opts)
+  assert(not ok and tostring(err):find("path locked"))
+  opts.legendary = nil
+  local rec, first = ns.SimExpedition.play(opts)
+  eq(first.unlock.level, 1)
+  eq(first.unlock.common, 0)
+  eq(first.quest.chapter, 1)
+  eq(m.runs, 0)
+  Meta.record(m, first)
+  eq(m.runs, 1)
+  eq(m.classes.warlock.xp, rec.xp)
+  -- Un acquis de chapitre doit ouvrir la bonne voie au départ suivant.
+  m.quests.warlock_affliction = 3
+  opts.legendary = "everlasting_affliction"
+  local _, second = ns.SimExpedition.play(opts)
+  eq(second.legend, opts.legendary)
+  eq(second.unlock.common, #first.beaten)
+  eq(second.unlock.level, Meta.contentTier(Meta.levelOf(m, "warlock")))
+  eq(second.quest.story, "warlock_demonology")
+  eq(m.runs, 1)
 end)
 
 print(("%d réussis, %d échoués"):format(passed, failed))

@@ -17,6 +17,12 @@ local function eq(a, b, msg)
   if a ~= b then error((msg or "") .. " attendu " .. tostring(b) .. ", obtenu " .. tostring(a), 2) end
 end
 
+-- Les grilles historiques décrivent les cartes et bibelots de niveau.
+-- Les récompenses d'histoire ont leurs propres tests (Sim/tests_stories.lua).
+local function standard(d)
+  return not d.questItem and not d.questUnlock and not d.classSpell and not d.variant and d.rarity ~= "legendary"
+end
+
 -- Données de test : un ennemi passif et un ennemi qui frappe.
 ns.Enemies.test_dummy = { name = "Mannequin", hp = 100,
   moves = { idle = { name = "Rien", intent = "buff", actions = {} } }, pattern = { "idle" } }
@@ -474,7 +480,8 @@ test("bibelots et potions respectent le contrat", function()
     -- (fromZone : commun déclaré par le fichier d'une zone, testé par Sim/tests_zone_<zone>.lua)
     if not r.noPool and not r.class and not r.key and not r.fromZone and (r.tier or 0) <= 3 then nr = nr + 1 end
     assert(r.name and r.text and r.hooks, id)
-    assert(r.rarity == "common" or r.rarity == "uncommon" or r.rarity == "rare" or r.rarity == "boss", id)
+    assert(r.rarity == "common" or r.rarity == "uncommon" or r.rarity == "rare" or r.rarity == "boss"
+        or (r.rarity == "legendary" and r.noPool), id)
     -- communs : palier de Ligue (tier) ; de classe : niveau de classe (test « progression »)
     -- (bibelots de clé : champ key à la place ; commun d'une zone : tier = ordre de la zone, docs/zones.md)
     if not r.class and not r.key then assert(type(r.tier) == "number" and r.tier >= 0 and r.tier <= ns.Zone.count(), id) end
@@ -935,7 +942,7 @@ end)
 test("Warrior : chaque carte (base et améliorée) jouable sans erreur, texte et effets cohérents", function()
   local n = 0
   for id, d0 in pairs(ns.Cards) do
-    if d0.class == "warrior" and not d0.zone then -- cartes de zone (épiques) : Sim/tests_epic_warrior.lua
+    if d0.class == "warrior" and standard(d0) and not d0.zone then -- cartes de zone (épiques) : Sim/tests_epic_warrior.lua
       for _, up in ipairs({ false, true }) do
         local c = setup({ id }, { "test_dummy", "test_caster" }, { "strike", "strike", "strike", "strike" },
           { class = "warrior", hp = 60 })
@@ -957,7 +964,7 @@ end)
 test("Warrior : 34 cartes (4 de départ, 13/11/6), 10 par voie, 6 bibelots de classe, Interrupt et Last Breath", function()
   local r, paths, nInt, nLb = {}, {}, 0, 0
   for id, d in pairs(ns.Cards) do
-    if d.class == "warrior" and not d.zone then -- cartes de zone (épiques) : Sim/tests_epic_warrior.lua
+    if d.class == "warrior" and standard(d) and not d.zone then -- cartes de zone (épiques) : Sim/tests_epic_warrior.lua
       r[d.rarity] = (r[d.rarity] or 0) + 1
       paths[d.path] = (paths[d.path] or 0) + 1
       for _, e in ipairs(d.effects) do if e[1] == "interrupt" then nInt = nInt + 1 end end
@@ -968,7 +975,7 @@ test("Warrior : 34 cartes (4 de départ, 13/11/6), 10 par voie, 6 bibelots de cl
   eq(paths.start, 4); eq(paths.arms, 10); eq(paths.fury, 10); eq(paths.protection, 10)
   assert(nInt >= 1 and nLb >= 1)
   local nr = 0
-  for _, rel in pairs(ns.Relics) do if rel.class == "warrior" then nr = nr + 1 end end
+  for _, rel in pairs(ns.Relics) do if rel.class == "warrior" and standard(rel) then nr = nr + 1 end end
   eq(nr, 6)
   local cd = ns.Classes.warrior
   eq(#cd.deck, 10); eq(cd.resource.cap, 5); eq(cd.resource.keep, true); eq(cd.startRelic, "battle_standard")
@@ -1210,7 +1217,7 @@ local function hpOf(c, i) return c.enemies[i or 1].hp end
 test("Rogue : 35 cartes (4 de départ, 14/11/6), 10 par voie (11 en Subtlety), niveau 1 à 7, 6 bibelots, Kick et Cheat Death", function()
   local r, paths, nInt, nLb, lv = {}, {}, 0, 0, {}
   for id, d in pairs(ns.Cards) do
-    if d.class == "rogue" and not d.zone then -- épiques à part (Sim/tests_epic_rogue.lua)
+    if d.class == "rogue" and standard(d) and not d.zone then -- épiques à part (Sim/tests_epic_rogue.lua)
       r[d.rarity] = (r[d.rarity] or 0) + 1
       paths[d.path] = (paths[d.path] or 0) + 1
       assert(type(d.level) == "number" and d.level >= 1 and d.level <= 7, id .. " : level")
@@ -1226,7 +1233,7 @@ test("Rogue : 35 cartes (4 de départ, 14/11/6), 10 par voie (11 en Subtlety), n
   eq(nInt, 1); eq(nLb, 1)
   local nr = 0
   for id, rel in pairs(ns.Relics) do
-    if rel.class == "rogue" then
+    if rel.class == "rogue" and standard(rel) then
       nr = nr + 1
       assert(type(rel.level) == "number" and rel.level >= 1 and rel.level <= 7, id .. " : level")
     end
@@ -1579,7 +1586,7 @@ end)
 test("Rogue : chaque carte (base et améliorée) jouable sans erreur, combat déroulé deux tours", function()
   local n = 0
   for id, d0 in pairs(ns.Cards) do
-    if d0.class == "rogue" and not d0.zone then -- épiques : jamais jouées (Sim/tests_epic_rogue.lua)
+    if d0.class == "rogue" and standard(d0) and not d0.zone then -- épiques : jamais jouées (Sim/tests_epic_rogue.lua)
       for _, up in ipairs({ false, true }) do
         local c = setup({ id }, { "test_dummy", "test_caster" }, { "feint", "feint", "feint", "feint" },
           { class = "rogue", hp = 60 })
@@ -1663,7 +1670,7 @@ local MAGE_SHEET = {
 test("Mage : 34 cartes conformes à la fiche (coût, type, voie, école, rareté, niveau), 13/11/6, 10 par voie", function()
   local n, r, paths = 0, {}, {}
   for id, d in pairs(ns.Cards) do
-    if d.class == "mage" and not d.epic then -- épiques : Sim/tests_epic_mage.lua
+    if d.class == "mage" and standard(d) and not d.epic then -- épiques : Sim/tests_epic_mage.lua
       n = n + 1
       local s = MAGE_SHEET[id]
       assert(s, id .. " : absente de la fiche")
@@ -1690,7 +1697,7 @@ test("Mage : définition (42 PV, Charges 0 à 4 gardées, deck de départ, Appre
     fire_ruby = 7, mind_quickening_gem = 7 }
   local nr = 0
   for id, rel in pairs(ns.Relics) do
-    if rel.class == "mage" then
+    if rel.class == "mage" and standard(rel) then
       nr = nr + 1
       eq(rel.level, levels[id], id .. " niveau")
       local low = " " .. rel.text:lower():gsub("[%p]", " ") .. " "
@@ -1700,7 +1707,7 @@ test("Mage : définition (42 PV, Charges 0 à 4 gardées, deck de départ, Appre
   eq(nr, 6)
   local nInt, nLb = 0, 0
   for _, d in pairs(ns.Cards) do
-    if d.class == "mage" then
+    if d.class == "mage" and standard(d) then
       for _, e in ipairs(d.effects) do if e[1] == "interrupt" then nInt = nInt + 1 end end
       if d.hooks and d.hooks.preventDeath then nLb = nLb + 1 end
     end
@@ -1712,7 +1719,7 @@ end)
 -- Charge. », « Draw N. », plaque).
 test("Mage : texte de chaque carte (base et améliorée) conforme à ses effets et à sa plaque", function()
   for id, d0 in pairs(ns.Cards) do
-    if d0.class == "mage" then
+    if d0.class == "mage" and standard(d0) then
       for _, up in ipairs({ false, true }) do
         local d = Card.defById(id, up)
         local t, label = d.text, id .. (up and "+" or "")
@@ -1752,7 +1759,7 @@ end)
 test("Mage : chaque carte (base et améliorée) jouable sans erreur, deux tours joués ensuite", function()
   local n = 0
   for id, d0 in pairs(ns.Cards) do
-    if d0.class == "mage" and not d0.epic then -- épiques : ni jouées ni piochées
+    if d0.class == "mage" and standard(d0) and not d0.epic then -- épiques : ni jouées ni piochées
       for _, up in ipairs({ false, true }) do
         local c = mageHand({ id }, { "test_dummy", "test_caster" })
         c.player.mana, c.player.res = 9, 4
@@ -2565,7 +2572,7 @@ do
     local n, bad = 0, {}
     local function has(t, s) return t:find(s, 1, true) ~= nil end
     for id, d0 in pairs(ns.Cards) do
-      if d0.class == "hunter" and not d0.zone and not d0.variant then -- épiques et variantes : tests_epic_hunter
+      if d0.class == "hunter" and standard(d0) and not d0.zone and not d0.variant then -- épiques et variantes : tests_epic_hunter
         for _, up in ipairs({ false, true }) do
           local d = Card.defById(id, up)
           local t, lab = d.text, id .. (up and "+" or "")
@@ -2615,7 +2622,7 @@ do
   test("Hunter : 34 cartes (4 de départ, 13/11/6), 10 par voie, niveaux 1 à 7, 6 bibelots, Interrupt et Last Breath", function()
     local r, paths, nInt, nLb = {}, {}, 0, 0
     for id, d in pairs(ns.Cards) do
-      if d.class == "hunter" and not d.zone and not d.variant then -- hors épiques et variantes
+      if d.class == "hunter" and standard(d) and not d.zone and not d.variant then -- hors épiques et variantes
         r[d.rarity] = (r[d.rarity] or 0) + 1
         paths[d.path] = (paths[d.path] or 0) + 1
         assert(type(d.level) == "number" and d.level >= 1 and d.level <= 7, id .. " : level")
@@ -2629,7 +2636,7 @@ do
     assert(nInt >= 2 and nLb == 1)
     local nr = 0
     for id, rel in pairs(ns.Relics) do
-      if rel.class == "hunter" then
+      if rel.class == "hunter" and standard(rel) then
         nr = nr + 1
         assert(type(rel.level) == "number" and rel.level >= 1 and rel.level <= 7, id .. " : level")
       end
@@ -2831,7 +2838,7 @@ do
     eq(n, 20)
     -- (paliers 0 à 3 : le commun des zones suivantes et les bibelots de clé sont testés par leur zone)
     for _, r in pairs(ns.Relics) do
-      if not r.class and not r.key and not r.fromZone and (r.tier or 0) <= 3 then total = total + 1 end
+      if not r.class and not r.key and not r.fromZone and r.rarity ~= "legendary" and (r.tier or 0) <= 3 then total = total + 1 end
     end
     eq(total, 32, "12 d'origine + 20")
     eq(ns.Relics.hand_of_justice.class, "warrior", "bibelot du Guerrier intact")
@@ -3230,7 +3237,7 @@ do
   test("Priest : 41 cartes à trois paliers ; coût jamais plus haut, baissé une fois au plus, jamais sous 0", function()
     local n = 0
     for id, d in pairs(ns.Cards) do
-      if d.class == "priest" then
+      if d.class == "priest" and standard(d) then
         n = n + 1
         eq(Card.tiers(id), 3, id)
         local drops, prev = 0, Card.defById(id, 0).cost
@@ -3343,7 +3350,7 @@ do
   test("Rogue paliers : chaque carte (hors épiques) écrite à +2 et +3, jouable sans erreur, deux tours joués", function()
     local n = 0
     for id, d0 in pairs(ns.Cards) do
-      if d0.class == "rogue" and not d0.zone then
+      if d0.class == "rogue" and standard(d0) and not d0.zone then
         eq(Card.tiers(id), 3, id)
         for lv = 2, 3 do
           local c = tierHand(id, lv, { "test_dummy", "test_caster" })
@@ -3447,7 +3454,7 @@ do
   test("Guerrier : chaque carte a ses paliers 2 et 3, jouables sans erreur, jamais plus chères", function()
     local n = 0
     for id, d0 in pairs(ns.Cards) do
-      if d0.class == "warrior" then
+      if d0.class == "warrior" and standard(d0) then
         eq(Card.tiers(id), 3, id)
         if not d0.zone then
           for up = 2, 3 do
@@ -3583,7 +3590,7 @@ do
     local function has(t, s) return t:find(s, 1, true) ~= nil end
     local NAMES = { pain = "DoT", demoralized = "Demoralized", armor_broken = "Sundered", stunned = "Stunned" }
     for id, d0 in pairs(ns.Cards) do
-      if d0.class == "hunter" and not d0.zone and not d0.variant then
+      if d0.class == "hunter" and standard(d0) and not d0.zone and not d0.variant then
         eq(Card.tiers(id), 3, id)
         for up = 2, 3 do
           local d = Card.defById(id, up)
@@ -3767,7 +3774,7 @@ do
   test("Mage : paliers 0 à 3, texte conforme aux effets et à la plaque, coût jamais en hausse", function()
     local n = 0
     for id, d0 in pairs(ns.Cards) do
-      if d0.class == "mage" then
+      if d0.class == "mage" and standard(d0) then
         eq(Card.tiers(id), 3, id .. " : trois paliers")
         local prev
         for up = 0, 3 do
@@ -3814,7 +3821,7 @@ do
   test("Mage : chaque carte aux paliers 2 et 3 jouable sans erreur, deux tours joués ensuite", function()
     local n = 0
     for id, d0 in pairs(ns.Cards) do
-      if d0.class == "mage" and not d0.epic then
+      if d0.class == "mage" and standard(d0) and not d0.epic then
         for up = 2, 3 do
           local c = mageAt(id, up, {}, { "test_dummy", "test_caster" })
           c.player.res = 4

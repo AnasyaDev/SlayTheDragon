@@ -60,6 +60,7 @@ function Druid.form(c) return c.cls and c.cls.form or nil end
 
 -- La carte d changerait-elle la forme si on la jouait maintenant ? (Idol of the Wild, marque en main)
 function Druid.wouldShift(c, d)
+  if c and c.cls and c.cls.permanentForm then return false end
   return d.form ~= nil and d.form ~= Druid.form(c)
 end
 
@@ -67,7 +68,7 @@ end
 function Druid.shift(c, to)
   local cls = c.cls
   local from = cls.form
-  if from == to then return false end
+  if cls.permanentForm or from == to then return false end
   cls.form = to
   cls.shifts = (cls.shifts or 0) + 1
   if Druid.taxed(from, to) then cls.taxed = (cls.taxed or 0) + 1 end
@@ -194,7 +195,14 @@ Druid.TAX_VALUE = 22       -- un mana perdu au tour suivant (levier A)
 
 ns.ClassRules.druid = {
   init = function(c, cls)
-    cls.form = nil
+    -- L'initialiser avant les réserves de Heart of the Wild et le premier tour.
+    cls.permanentForm = c.legendary and ns.Cards[c.legendary.id].permanentForm
+    cls.form = cls.permanentForm
+    if cls.permanentForm == "moonkin" then
+      cls.resourceKey, cls.solar, cls.lunar = "astral", 0, 0
+    elseif cls.permanentForm == "tree" then
+      cls.resourceKey = "sap"
+    end
     cls.shifts = 0
     cls.taxed = 0
     cls.tax = 0
@@ -213,7 +221,15 @@ ns.ClassRules.druid = {
         Combat.log(c, { t = "clearcasting_used", card = inst.uid })
         stat(c, "druid_clearcasting_used")
       end
-      if d.form and d.form ~= cls.form then Druid.shift(c, d.form) end
+      if cls.permanentForm then
+        -- Les bonus liés au changement de forme restent accessibles, sans
+        -- changement réel, quand le Druide alterne attaques et compétences.
+        if d.class == "druid" and d.type ~= cls.lastDruidType then
+          cls.lastDruidType = d.type
+          cls.cycles = (cls.cycles or 0) + 1
+          Combat.fire(c, "onDruidCycle")
+        end
+      elseif d.form and d.form ~= cls.form then Druid.shift(c, d.form) end
     end,
     -- Moonkin : +1 par Charge à chaque coup d'une carte Attack (jamais un coup sans carte : cardDef nil)
     damage = function(c, cls, v, dst, cardDef)
@@ -232,15 +248,16 @@ ns.ClassRules.druid = {
     onTurnStart = function(c, cls)
       cls.shifts = 0
       cls.taxed = 0
+      if cls.permanentForm then cls.cycles, cls.lastDruidType = 0, nil end
     end,
     onTurnEnd = function(c, cls)
       cls.tax = Druid.taxOf(cls.taxed, c)
       if cls.tax > 0 then stat(c, "druid_tax", cls.tax) end
       Druid.endOfTurn(c)
     end,
-    -- Frenzy de l'ours : −1 à la fin de chaque round fini en Bear
+    -- En forme permanente, la frappe vide déjà la réserve avant la riposte.
     onRoundEnd = function(c, cls)
-      if cls.form == "bear" and (c.player.res or 0) > 0 then Combat.gainRes(c, -1, "decay") end
+      if cls.form == "bear" and not cls.permanentForm and (c.player.res or 0) > 0 then Combat.gainRes(c, -1, "decay") end
     end,
   },
   -- Bots : forme (nil compris), Clearcasting, dernière cible (frappe de l'ours), bibelots de forme déjà servis,
@@ -270,7 +287,7 @@ ns.ClassRules.druid = {
         end
       end
     end
-    if cls.form == "bear" and res > 0 then
+    if cls.form == "bear" and not cls.permanentForm and res > 0 then
       local cd = ns.Classes.druid
       v = v - (cd.bot and cd.bot.resValue or W.res)
     end
@@ -335,7 +352,7 @@ Druid.poolKey = poolKey
 -- Début du combat (whileInDeck) : chaque réserve de forme à n, sans forme à rest (0 par défaut ; Heart of the Wild
 -- +2 et +3 : n). La réserve active (sans forme au début du combat) est dans c.player.res.
 function Druid.kinStart(c, n, rest)
-  local k = { cur = poolKey(c.cls.form), cat = n, bear = n, moonkin = n, rest = rest or 0 }
+  local k = { cur = poolKey(c.cls.form), cat = n, bear = n, moonkin = n, rest = c.cls.permanentForm == "tree" and n or rest or 0 }
   c.cls.kin = k
   c.player.res = k[k.cur] or 0
 end
@@ -367,7 +384,7 @@ do
   -- minRes et Spend d'une carte de forme lisent la réserve de sa forme (Combat.cardRes) ; au jeu (commit),
   -- elle devient la réserve active avant le Spend (le changement de forme suit, sans rien déplacer).
   R.cardRes = function(c, d, commit)
-    if not (c.cls.kin and d.form) then return c.player.res or 0 end
+    if c.cls.permanentForm or not (c.cls.kin and d.form) then return c.player.res or 0 end
     if commit then Druid.usePool(c, d.form) end
     return Druid.pool(c, d.form)
   end
@@ -382,6 +399,18 @@ do
     if kin then
       for i = 1, 3 do k = k .. ":" .. (KIN[i] == kin.cur and "-" or (kin[KIN[i]] or 0)) end
     end
+    if cls.permanentForm then
+      k = k .. ":" .. (cls.lastDruidType or "-") .. ":" .. (cls.cycles or 0)
+      if cls.shapeshifterUsed then k = k .. ":ns" end
+      if cls.legendRound == c.round then k = k .. ":l" end
+      if cls.form == "moonkin" then
+        k = k .. ":" .. cls.solar .. ":" .. cls.lunar .. ":" .. (cls.eclipseSchool or "-")
+      elseif cls.form == "cat" and cls.legendRound == c.round then
+        k = k .. ":" .. (cls.roar or 0)
+      end
+    end
+    if cls.lifelineRound == c.round then k = k .. ":heal" end
+    if cls.bellRound == c.round then k = k .. ":bell" end
     if cls.furorRound == c.round then k = k .. ":f" .. (cls.furor or 0) end
     if cls.apexRound == c.round then k = k .. ":a" end
     return k
@@ -389,7 +418,7 @@ do
   R.botValue = function(c, W)
     local v = baseValue(c, W)
     local kin = c.cls.kin
-    if kin then
+    if kin and not c.cls.permanentForm then
       local cd = ns.Classes.druid
       local per = cd.bot and cd.bot.resValue or W.res
       for i = 1, #KIN do

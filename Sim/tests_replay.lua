@@ -215,7 +215,7 @@ test("rechargements (/reload) pendant la partie : le rejeu redonne la même part
   for step = 1, 4000 do
     if not db.current or db.current.phase == "done" then break end
     randomStep(db, rng)
-    if step % 23 == 0 then
+    if step % 7 == 0 then
       db = roundTrip(db, "replay_reload")
       reloads = reloads + 1
     end
@@ -344,7 +344,7 @@ test("migration v8 -> v9 : db.records créé ; une expédition en cours d'avant 
   db.records = nil
   db.version = 8
   local m, note = Save.migrate(roundTrip(db, "replay_v8"))
-  eq(note, "migrated"); eq(m.version, 10); eq(Save.VERSION, 10)
+  eq(note, "migrated"); eq(m.version, Save.VERSION); eq(Save.VERSION, 12)
   eq(type(m.records), "table"); eq(#m.records, 0)
   assert(Save.validate(m))
   assert(m.current, "expédition gardée")

@@ -72,8 +72,8 @@ return function(T)
   local qb = qid and mapButton(qid)
   local WL = Art.classColor("warlock")
   local ok = qb and qb.node.kind == "quest"
-  check("UQ1 case de quête : taille d'élite (54), icône de la classe, anneau teinté de la classe, halo de la classe",
-    ok and math.abs(qb:GetWidth() - 54) < 1e-6 and tex(qb.icon) == "classicon_warlock" and vis(qb.ring)
+  check("UQ1 case de quête : anneau net à 115 % (48), icône de la classe, anneau teinté de la classe, halo de la classe",
+    ok and math.abs(qb:GetWidth() - 48) < 1e-6 and tex(qb.icon) == "classicon_warlock" and vis(qb.ring)
       and desat(qb.ring) and near(vc(qb.ring), Art.classTint("warlock", 1.15)) and vis(qb.halo)
       and near(vc(qb.halo), WL), qb and (tostring(qb.node.kind) .. " " .. tex(qb.icon)))
   -- hors de portée (au départ, la case est à l'étape 2 au moins) : couleur gardée, halo plus doux
@@ -140,12 +140,14 @@ return function(T)
       and vis(b1.slot.icon) and tex(b1.icon) == "inv_misc_book_09", b1.option.label)
   local t1 = tip(b1)
   check("UQ2 infobulle de l'objet : son nom et son texte (l'indice), rien d'autre",
-    t1:find("Sealed Grimoire", 1, true) == 1 and t1:find("It opens for a warlock who wins without striking.", 1, true) ~= nil,
+    t1:find("Sealed Grimoire", 1, true) == 1 and t1:find("It opens for one who fells an elite or a boss without striking.", 1, true) ~= nil,
     t1)
   -- Warlock (#8788EE) et épiques (#a335ee) : teintes distinctes ; encre du titre distincte des rencontres d'histoire
   check("UQ2 couleur du Warlock distincte du violet des épiques (≥ 20° de teinte) et de l'encre des histoires",
     hueGap(WL, W.EPIC_COLOR) >= 20 and hueGap(Art.classInk("warlock"), Art.hex("#55237d")) >= 20,
     ("%.0f° / %.0f°"):format(hueGap(WL, W.EPIC_COLOR), hueGap(Art.classInk("warlock"), Art.hex("#55237d"))))
+  check("UQ2 Gakin propose de vendre le grimoire à un autre démoniste",
+    st.text:find("sell it to another warlock", 1, true) and scr.buttons[2].option.label == "Sell it to another warlock")
   snap("quest-rencontre", true)
   -- prendre le grimoire : il entre au deck
   clickOption("choose:1")
@@ -214,7 +216,7 @@ return function(T)
     .. " ni coût ni grisé ni raison", questDressed(qc), qc and (tostring(qc.rimKind) .. " " .. tostring(qc.plateText._text)))
   local body = qc and W.cardBodyText(qc):gsub("\n", " ") or ""
   check("UQ3 texte de la carte : l'indice seul (« Quest. » de tête porté par la plaque)",
-    body == "It opens for a warlock who wins without striking.", body)
+    body == "It opens for one who fells an elite or a boss without striking.", body)
   local curse = cardsOf("fevered_plague")[1]
   check("UQ3 une malédiction reste grisée avec sa raison (témoin)", curse and desat(curse.bg) and vis(curse.reasonPlate)
     and not vis(curse.questBadge[1]))
@@ -246,7 +248,7 @@ return function(T)
   scr = UI().current
   local function paths()
     local out = {}
-    for _, b in ipairs(scr.pathIcons) do if b:IsShown() then out[#out + 1] = b end end
+    for _, b in ipairs(UI().current.pathIcons) do if b:IsShown() then out[#out + 1] = b end end
     return out
   end
   local P = paths()
@@ -262,21 +264,20 @@ return function(T)
   H.advance(0.5)
   check("UQ4 clic sur une légendaire verrouillée : rien (pas de choix)", not (ns.Controller.ui.paths or {}).warlock
     and UI().current.pathIcons[1].option.selected)
-  -- médaillons sous le nom de la classe, la campagne descend ; le panneau grandit sans toucher les boutons du bas
+  -- Les médaillons décalent la difficulté et le départ.
   local R2 = T.R
-  local nameR, p1R, zoneR = R2.rect(scr.className), R2.rect(P[1]), R2.rect(scr.zoneLabel)
+  local nameR, p1R, modeR = R2.rect(scr.className), R2.rect(P[1]), R2.rect(scr.modeLabel)
   local panelR, goR = R2.rect(scr.panel), R2.rect(scr.go)
-  check("UQ4 médaillons entre le nom de la classe et « Campaign », dans le panneau",
-    nameR and p1R and zoneR and p1R[4] < nameR[2] and zoneR[4] < p1R[2] and p1R[2] > panelR[2],
-    nameR and ("nom %.0f, médaillons %.0f..%.0f, campagne %.0f"):format(nameR[2], p1R[2], p1R[4], zoneR[4]))
-  check("UQ4 note et boutons du bas sous le panneau", R2.rect(scr.note)[4] <= panelR[2] + 0.5 and goR[4] <= R2.rect(scr.note)[2],
-    ("%.0f %.0f"):format(R2.rect(scr.note)[4], panelR[2]))
+  check("UQ4 médaillons entre le nom de la classe et la difficulté",
+    p1R[4] < nameR[2] and modeR[4] < p1R[2] and p1R[2] > panelR[2])
+  check("UQ4 départ sous les difficultés, dans le panneau",
+    goR[4] < R2.rect(scr.modeButtons[1])[2] and goR[2] > panelR[2] and not vis(scr.note))
   snap("quest-voie-verrouillee", true)
   -- légendaire débloquée par le compte : clic = choisie (halo orange), gardée par classe, part dans Controller.start
   setQuests({ warlock_affliction = 3 })
   P = paths()
-  check("UQ4 débloquée : icône en couleur, infobulle = nom de la légendaire",
-    not desat(P[2].icon) and tip(P[2]) == "Everlasting Affliction", tip(P[2]))
+  check("UQ4 débloquée : icône en couleur, infobulle = nom et règle de la légendaire",
+    not desat(P[2].icon) and tip(P[2]):find("Everlasting Affliction", 1, true) == 1 and tip(P[2]):find("35%", 1, true), tip(P[2]))
   H.click(P[2])
   H.advance(0.5)
   P = paths()
@@ -286,10 +287,9 @@ return function(T)
   snap("quest-voie", true)
   clickOption("class:priest")
   H.advance(0.5)
-  local np = #paths()
-  local zr = R2.rect(UI().current.zoneLabel)
-  check("UQ4 classe sans légendaire écrite : aucun médaillon, accueil inchangé", np == 0
-    and math.abs((zr[4] - R2.rect(UI().current.panel)[4]) + ns.UI.START.zones) < 1, np)
+  local pp = paths()
+  check("UQ4 autre classe : son propre médaillon verrouillé et départ sans légendaire", #pp == 4 and pp[3].option.locked and pp[4].option.locked
+    and pp[1].option.selected and pp[2].option.locked and pp[2].option.card == "surrender_to_madness")
   clickOption("class:warlock")
   H.advance(0.5)
   P = paths()
@@ -421,6 +421,204 @@ return function(T)
   -- Gakin : médaillon de repli (aucun modèle chargé) = portrait d'humain
   check("UQ6 Gakin : personnage du jeu avec affichages de repli, médaillon d'humain",
     Art.npcs.gakin and Art.npcs.gakin.icon.tga == "Achievement_Character_Human_Male" and #Art.npcs.gakin.display >= 1)
+
+  -- Toutes les histoires réelles, avec leurs propres objets et leurs trois illustrations de progression.
+  local spellStories = { "druid_feral", "mage_frost", "rogue_assassination", "hunter_beast_mastery",
+    "priest_shadow", "warrior_protection", "warlock_affliction" }
+  for _, cid in ipairs({ "druid", "hunter", "mage", "priest", "rogue", "warrior", "warlock" }) do
+    for _, sid in ipairs(ns.Quest.stories(cid)) do
+      boot()
+      clickOption("class:" .. cid)
+      ns.Controller.makeSeed = function() return 21 end
+      clickOption("go")
+      H.settle()
+      local run = EXP()
+      local story = ns.Quests[sid]
+      if story.specialized then spellStories[#spellStories + 1] = sid end
+      for i, ch in ipairs(story.chapters) do
+        run.quest = { story = sid, chapter = i, zone = ch.zone, status = "pending", progress = 0, stage = 0 }
+        ns.Quest.enter(run)
+        ns.UI.refresh()
+        H.settle()
+        local choice = UI().current.buttons[1].option
+        local token = ch.item.card or ch.item.relic
+        check("UQ7 " .. sid .. " " .. i .. " : rencontre, objet et texte",
+          UI().step.questClass == cid and choice.item.id == token and Art.npcs[ns.Events[ch.event].npc]
+          and #W.truncatedNow() == 0, table.concat(W.truncatedNow(), " | "))
+        if i == 2 then check("UQ7 " .. sid .. " : trois états",
+          Art.relics[token] and #(Art.relics[token].stages or {}) == 3, token) end
+        if i == 3 then check("UQ7 " .. sid .. " : élite et légendaire",
+          Art.enemies[ch.goal.fight[1]] and Art.cards[story.legendary]) end
+      end
+    end
+  end
+  boot()
+  setQuests({ warlock_affliction = 3, warlock_demonology = 3 })
+  clickOption("class:warlock")
+  clickOption("legend:legion_call")
+  H.settle()
+  check("UQ7 Démonologie : cartes alternatives sur l'accueil", UI().current.samples[2].cardId == "legion_corruption"
+    and UI().current.intro._text:find("Implosion", 1, true))
+  ns.Controller.makeSeed = function() return 7 end
+  clickOption("go")
+  H.settle()
+  local node = EXP().map.start[1]
+  EXP().map.nodes[node].kind = "combat"
+  clickOption("path:" .. node)
+  H.settle()
+  local spell = V().spellBtn
+  check("UQ7 Implosion : compteur et infobulle", spell.value._text == "2/6" and tip(spell):find("Implosion", 1, true)
+    and tip(spell):find("Next Imp: 10 per enemy (+5)", 1, true), tip(spell))
+  H.click(spell)
+  H.settle()
+  check("UQ7 Implosion : clic et réserve consommée", ns.Controller.combat().cls.imps == 0
+    and not ns.Controller.spellInfo().castable and spell.value._text == "0/6")
+
+  for _, sid in ipairs(spellStories) do
+    boot()
+    local st = ns.Quests[sid]
+    setQuests({ [sid] = 3 })
+    clickOption("class:" .. st.class)
+    clickOption("legend:" .. st.legendary)
+    H.settle()
+    local leg = ns.Cards[st.legendary]
+    local d = ns.Cards[leg.spellOverride]
+    local icon
+    for _, b in ipairs(paths()) do
+      if b.option.card == leg.id and b.option.selected then icon = b end
+    end
+    check("UQ8 " .. sid .. " : sort annoncé et cartes lisibles", icon and tip(icon):find(d.name, 1, true)
+      and (not st.specialized or UI().current.intro._text == leg.intro)
+      and #W.truncatedNow() == 0, table.concat(W.truncatedNow(), " | "))
+    if st.specialized then snap("quest-path-" .. sid, true) end
+    ns.Controller.makeSeed = function() return 7 end
+    clickOption("go")
+    H.settle()
+    local start = EXP().map.start[1]
+    EXP().map.nodes[start].kind = "combat"
+    clickOption("path:" .. start)
+    H.settle()
+    local fight = ns.Controller.combat()
+    local hero, foe, s = fight.player, fight.enemies[1], fight.cls
+    -- Les sorts qui exigent des cartes en attente passent par la vraie file de jeu.
+    local function prepare(id)
+      ns.Combat.addCard(fight, leg.transforms[id] or id, "hand")
+      assert(ns.Combat.play(fight, #fight.hand, 1))
+    end
+    if st.specialized then foe.hp, foe.maxHp = 100, 100 end
+    if d.id == "spring_the_trap" then
+      check("UQ8 sans piège, sort indisponible", not ns.Controller.spellInfo().castable)
+      prepare("arcane_shot")
+      prepare("freezing_trap")
+    elseif d.id == "cataclysm" then
+      prepare("corruption")
+      prepare("shadow_bolt")
+    elseif d.id == "mortal_verdict" then
+      s.focus, s.openings[foe.uid] = foe.uid, { count = 1 }
+    elseif d.id == "blood_rush" then s.tempo = 2
+    elseif d.id == "deadeye" then s.aim = 2
+    elseif d.id == "absolution" then s.penance = 4
+    elseif d.id == "amen" then s.verses = "HR"
+    elseif d.id == "phoenix_dive" then s.heat = 1
+    elseif d.id == "shadow_recall" then s.echoDamage, s.echoTarget = 6, foe.uid end
+    hero.res, hero.mana = 3, 4
+    if not st.specialized then
+      s.tracks, s.packEchoes = { bear = true, cat = true }, 2
+      foe.st.pain, foe.st.demoralized = 3, 1
+    end
+    V():Render(true)
+    local btn = V().spellBtn
+    if d.id == "cataclysm" or d.id == "mortal_verdict" or d.id == "shadow_recall" then
+      local mark = V().slotOf[foe.uid].stList[1]
+      check("UQ8 marque de cible " .. sid, mark and mark.key == "legend:" .. st.legendary and mark.icon and mark.n)
+    end
+    if d.id == "deadeye" or d.id == "spring_the_trap" or d.id == "cataclysm" then
+      snap("quest-combat-" .. sid, true)
+    end
+    if d.id == "deadeye" then
+      local hunter = V().classZone.views.hunter
+      local token, _, count = H.heroToken(V(), "hunter:aim")
+      check("UQ8 Précision : marque, Visée et familier masqué", token and count == "2/3"
+        and vis(hunter.mark) and not vis(hunter.pet), count)
+    end
+    check("UQ8 " .. sid .. " : bouton, aperçu et infobulle", vis(btn) and Art.cards[d.id] and btn.value._text ~= ""
+      and tip(btn):find(d.name, 1, true) and ns.Controller.spellInfo().castable, tip(btn))
+    H.click(btn)
+    if d.id == "spring_the_trap" then
+      local traps = V().classZone.views.hunter.traps
+      local b = traps[2]
+      local r = R.rect(b)
+      local focus, ties = H.mouseFocus((r[1] + r[3]) / 2, (r[2] + r[4]) / 2)
+      check("UQ8 Survie : les deux pièges sont visibles, le second reçoit la souris", V().trapSpell
+        and vis(traps[1]) and vis(b) and focus == b and #ties == 0 and tip(b):find("Click to spring", 1, true))
+      H.click(btn, "RightButton")
+      check("UQ8 Survie : annulation sans consommation", not V().trapSpell and #fight.traps == 2)
+      H.click(btn)
+      H.click(b)
+      check("UQ8 Survie : le clic ne consomme que le deuxième piège", not V().trapSpell and #fight.traps == 1
+        and fight.traps[1].card.id == "snare_wire" and (foe.st.stunned or 0) > 0)
+    end
+    H.settle()
+    if d.id == "borrow_time" then
+      check("UQ8 Arcanes, dette et mana prévu", btn.value._text == "-2" and btn.forecast._text == "Next 1 mana")
+    end
+    local expected = d.id == "borrow_time" and 6 or d.id == "amen" and 5 or 4 - d.cost
+    check("UQ8 " .. sid .. " : lancer par clic", hero.mana == expected and not ns.Controller.spellInfo().castable, hero.mana)
+  end
+
+  for i, suffix in ipairs({ "claw", "fang", "moon" }) do
+    boot()
+    setQuests({ druid_feral = 3 })
+    local id = "druid_of_the_" .. suffix
+    local leg = ns.Cards[id]
+    local spell = ns.Cards[leg.spellOverride]
+    clickOption("class:druid")
+    clickOption("legend:" .. id)
+    H.settle()
+    local scr = UI().current
+    check("UQ9 " .. suffix .. " cinq options et aperçu du sort", vis(scr.pathIcons[5])
+      and tip(scr.pathIcons[i + 2]):find(spell.name, 1, true) and Art.legendIntro[id]
+      and tip(scr.pathIcons[i + 2]):find("Healing cards", 1, true)
+      and #W.truncatedNow() == 0, table.concat(W.truncatedNow(), " | "))
+    ns.Controller.makeSeed = function() return 7 end
+    clickOption("go")
+    H.settle()
+    local start = EXP().map.start[1]
+    EXP().map.nodes[start].kind = "combat"
+    clickOption("path:" .. start)
+    H.settle()
+    local c = ns.Controller.combat()
+    c.player.res, c.player.mana = 4, 4
+    V():Render(true)
+    local btn = V().spellBtn
+    check("UQ9 " .. suffix .. " forme active et sort disponible", vis(btn) and Art.cards[spell.id]
+      and c.cls.form == leg.permanentForm and tip(btn):find(spell.name, 1, true)
+      and ns.Controller.spellInfo().castable and not Art.druidTaxLine(c))
+    check("UQ9 " .. suffix .. " soin commun", Art.formPlate(ns.Cards.rejuvenation) == "Heal")
+    if suffix == "claw" then
+      ns.Combat.applyStatus(c, c.player, "regen", 4)
+      check("UQ9 Pulverize annonce le coût", tip(btn):find("Regen", 1, true))
+    end
+    if suffix == "moon" then
+      local count = 0
+      for _, t in ipairs(V().playerSt.tokens) do
+        if t:IsShown() and t.key and t.key:find("^eclipse:") then count = count + 1 end
+      end
+      check("UQ9 deux compteurs et écoles", count == 2 and Art.formPlate(ns.Cards[leg.transforms.wrath]):find("Solar")
+        and Art.formPlate(ns.Cards[leg.transforms.maul]):find("Lunar"))
+    end
+    H.click(btn)
+    H.settle()
+    if suffix == "claw" then
+      local shown
+      for _, token in ipairs(V().playerSt.tokens) do
+        if token:IsShown() and token.key == "status:regen" then shown = tip(token) end
+      end
+      check("UQ9 Regen suspendue sur son jeton", shown and shown:find("No Regen healing", 1, true))
+    end
+    check("UQ9 " .. suffix .. " lancement et consommation", c.player.mana == 4 - spell.cost and c.player.res == 0
+      and not ns.Controller.spellInfo().castable)
+  end
 
   -- Composants génériques : aucun nom de classe ni de quête dans les écrans
   local bad = {}

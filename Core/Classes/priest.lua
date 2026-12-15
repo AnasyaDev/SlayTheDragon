@@ -376,8 +376,19 @@ end
 
 function Priest.botKey(c)
   local cls = c.cls
-  return (cls.focusRound == c.round and "f" or "") .. tostring(cls.focus or "") .. ":"
+  local key = (cls.focusRound == c.round and "f" or "") .. tostring(cls.focus or "") .. ":"
     .. tostring(c.turn.bySchool.shadow or 0)
+  if not c.legendary then return key end
+  local id = c.legendary.id
+  if id == "golden_thread" then
+    key = table.concat({ key, cls.penance or 0, cls.thread or 0, cls.woven or 0, cls.spentShield or 0 }, ":")
+  elseif id == "unanswered_prayer" then
+    key = key .. ":" .. (cls.verses or "") .. ":" .. (cls.prayerBlock or 0)
+  elseif id == "surrender_to_madness" then
+    key = table.concat({ key, cls.inVoid and 1 or 0, cls.enteredVoid or 0, cls.leech or 0, cls.veil or 0,
+      cls.voidDebt or 0, cls.voidCosts or 0 }, ":")
+  end
+  return key .. ":" .. (cls.legendRound or 0)
 end
 
 ns.ClassRules.priest = {

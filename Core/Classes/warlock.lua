@@ -322,7 +322,7 @@ ns.ClassRules.warlock = {
   },
   -- Bots : reste de PV payés, Malefic de chaque ennemi, démon en jeu, dernière cible (démons qui la lisent).
   botKey = function(c)
-    local parts = { c.cls.hpRest or 0 }
+    local parts = { c.cls.hpRest or 0, c.cls.imps or 0 }
     for i = 1, #c.enemies do parts[#parts + 1] = c.enemies[i].st.malefic or 0 end
     local dm = Warlock.demon(c)
     parts[#parts + 1] = dm and dm.id or "-"
@@ -345,7 +345,20 @@ function Warlock.siphonText(c)
 end
 
 ns.Cards[Warlock.SPELL].text = Warlock.siphonText(nil)
-ns.ClassRules.warlock.spellText = function(c) return Warlock.siphonText(c) end
+ns.ClassRules.warlock.spellText = function(c, d)
+  if d and d.id == "cataclysm" then
+    return (d.spellRule:gsub("heals %d+", "heals " .. Warlock.perShard(c)))
+  end
+  if d and d.id == "implosion" then
+    local steps = {}
+    for i = 1, Warlock.IMP_CAP do steps[i] = Warlock.blast(c, i) end
+    return ("Sacrifice all Imps.\nDeal %s to all.\nHeal %d per Shard, one per Imp."):format(
+      table.concat(steps, "/"), Warlock.perShard(c))
+  end
+  if d and d.siphon then return ((d.spellRule or d.text):gsub("up to %d+", "up to " .. Warlock.perShard(c))) end
+  if d then return d.spellRule or d.text end
+  return Warlock.siphonText(c)
+end
 
 ---------------------------------------------------------------------------
 -- Cartes épiques (Data/Warlock.lua, fiche § 5)
@@ -379,7 +392,7 @@ do
   L.rule("soulburn", { name = "Soulburn", text = "Soul Shards go up to N instead of 5." })
 
   local function num(src, k) return Card.def(src)[k] or 0 end
-  local function isSiphon(ctx) return ctx and ctx.spell and ctx.def and ctx.def.id == Warlock.SPELL end
+  local function isSiphon(ctx) return ctx and ctx.spell and ctx.def and (ctx.def.siphon or ctx.def.id == "implosion") end
 
   -- DoT posé par une épique : tel quel (ni crochet « apply » ni bonus de Soul Shard, § 1.2 point 5).
   local function epicDot(c, e, n)
@@ -567,4 +580,10 @@ do
     end
     return k
   end
+end
+
+-- Conversion finale, après calcul du coup. Partagée par la carte et son aperçu.
+function ns.Warlock.afflictionDot(damage)
+  if damage <= 0 then return 0 end
+  return math.max(1, math.floor(damage * 0.35 + 0.5))
 end

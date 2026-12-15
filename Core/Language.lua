@@ -90,6 +90,7 @@ end
 -- que nomme le libellé d'une clause (« Cat Attacks: +1 Combo. », « End of turn in Moonkin: … »), d'après
 -- les mots de la plaque de forme. Liste vide pour une carte neutre.
 function L.cardResourceKeys(d)
+  if d and d.resourceKey then return { d.resourceKey } end
   local cd = d and d.class and ns.Classes and ns.Classes[d.class]
   local rid = cd and cd.resource and cd.resource.id
   if not rid then return {} end
@@ -121,6 +122,7 @@ end
 
 -- Clé de la ressource en combat : ressource de la classe dans la forme active (c.cls.form).
 function L.combatResource(c)
+  if c and c.cls and c.cls.resourceKey then return c.cls.resourceKey end
   local cd = c and ns.Classes and ns.Classes[c.class]
   local rid = cd and cd.resource and cd.resource.id
   return rid and L.resourceKey(rid, c.cls and c.cls.form) or nil

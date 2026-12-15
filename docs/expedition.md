@@ -1,5 +1,8 @@
 # Expédition, méta-progression et sauvegarde
 
+Depuis le 15/12/2026, le choix de difficulté suit les règles des modes [héroïque](heroique.md) et [mythique](mythique.md). La version 12 de la sauvegarde prend aussi en charge les [rencontres liées](rencontres-liees.md), les [boss alternatifs](boss-alternatifs.md) et le [bilan de défaite](bilan-defaite.md).
+Les sections sur les clés décrivent les anciennes parties et le format des archives.
+
 Couche « hors combat » de Slay the Dragon, en Lua 5.1 pur (aucune API WoW). L'interface (piste C)
 et les bots de simulation passent par la même API.
 
@@ -101,6 +104,7 @@ Données simples uniquement (pas de fonction ni de métatable : `Save.isPlain`).
 | `phase` | voir ci-dessus |
 | `class`, `zone`, `seed`, `key`, `affixes` | classe (id de `ns.Classes`, choisie sur l'accueil), zone EN COURS (id de `ns.Zones`), graine, niveau de clé (toute l'expédition), ids d'affixes actifs (`ns.Affixes[id].name/.text`) |
 | `startZone`, `lastZone` | zone de départ (Westfall) et zone dont le boss termine l'expédition (Blackrock Mountain) ; autres valeurs : tests et diagnostic de simulation |
+| `bosses`, `bossId` | [Tirage des boss](boss-alternatifs.md) et identifiant de l’adversaire annoncé pour la zone en cours |
 | `beaten` | ids des zones dont le boss est battu, dans l'ordre (comptés tout de suite : `Meta.bank`) |
 | `transit` | phase `transit` : `{ from, to, healed }` (zone quittée, zone suivante, PV rendus par le passage) |
 | `banked` | ce que la méta a déjà reçu (`Meta.bank`) : `{ n, xp, levelBefore, zones, flags }` |
@@ -123,7 +127,7 @@ Données simples uniquement (pas de fonction ni de métatable : `Save.isPlain`).
 | `startRelics` | phase `start` : ids proposés |
 | `lastRest` | PV rendus par le dernier repos |
 | `stats` | `{ cleared, elites, bosses, combats, goldEarned, goldSpent, cardsAdded, removed, upgraded, visits = {type = n}, events = {id = réponse (0 = pas encore choisi)} }` |
-| `result` | `won` (Nefarian battu), `lost`, `abandoned` (phase `done`) ; `killedBy` en cas de défaite |
+| `result` | `won` (Nefarian ou Ashenwing battu), `lost`, `abandoned` (phase `done`) ; `killedBy` en cas de défaite |
 | `quest`, `path` | quête de classe de l'expédition (une au plus) et légendaire choisie au départ : `docs/quetes.md` |
 
 Aides de lecture : `Expedition.currentNode(exp)`, `Expedition.actName(exp)` (nom de la zone en cours),
@@ -199,7 +203,7 @@ d'expédition** (`Meta.record`, appelé par `Save.finish` et `Save.abandon`), qu
 `db.meta = { runs, zones = { westfall = true }, classes = { priest = { xp, runs, wins, keyMax, bestKey,
 farthest, zones = { westfall = { won, keyMax (plus lu), bestKey } } } }, flags = { [nom] = true } }`
 
-`zones` = boss de zone battus (compte, par classe) ; `wins` = victoires complètes (Nefarian) ; `keyMax` /
+`zones` = boss de zone battus (compte, par classe) ; `wins` = victoires complètes (Nefarian ou Ashenwing) ; `keyMax` /
 `bestKey` = clé de la classe pour toute l'expédition ; `farthest` = rang de la zone la plus loin atteinte.
 
 Campagne par zones (13/11/2026, remplace la Ligue des explorateurs) : contrat et règles dans
@@ -222,7 +226,7 @@ Toutes les classes sont jouables dès le départ ; chacune a son niveau, de 1 à
 | 6 | 1 000 | une carte par voie |
 | 7 | 1 400 | une rare par voie et 2 bibelots (34 cartes, 6 bibelots) ; titre « Veteran » (`Meta.title`) |
 
-- Titre : « Veteran » au niveau 7 (`Meta.title`) ; « Dragonslayer » à la première victoire contre Nefarian
+- Titre : « Veteran » au niveau 7 (`Meta.title`) ; « Dragonslayer » à la première victoire contre Nefarian ou Ashenwing
   avec la classe (`ns.Blackrock.title`, qui retombe sur `Meta.title`), seul titre lu par l'interface (accueil,
   Progress, journal). Décision du concepteur (`docs/zones/decisions.md`, nuit du 13 au 14/11/2026, à revoir
   par le joueur) ; `docs/classes/decisions.md` (12/11/2026) dit encore « Dragonslayer » au niveau 7.
@@ -233,7 +237,7 @@ Toutes les classes sont jouables dès le départ ; chacune a son niveau, de 1 à
 - **Expérience gagnée** sur toute l'expédition (campagne continue, 14/11/2026) : celle des étapes franchies est
   acquise à chaque boss battu (`Meta.bank`, `Meta.xpFor(exp, true)` sans le bonus de victoire), le reste en fin
   d'expédition, gagnée, perdue ou abandonnée (`Meta.xpFor`, `Meta.XP`) ; même formule (13/11/2026), sur 56
-  étapes et 7 boss au plus, +15 seulement pour Nefarian :
+  étapes et 7 boss au plus, avec 15 points de bonus pour une campagne gagnée.
   `(5 × étapes franchies + 6 × élites + 15 × boss + 15 si gagnée) × (1 + 0,15 × clé)`, arrondi
   (`Meta.XP = { step = 5, elite = 6, boss = 15, win = 15, key = 0.15 }`). Mêmes gains qu'avant à la clé 0
   (c'était la moitié de la réputation 10 / 12 / 30, + 15) : victoire avec une élite 8 × 5 + 6 + 15 + 15 =
@@ -531,7 +535,7 @@ campagne »).
   (50 %) des PV max sans dépasser le maximum (crochet `healOut`), `exp.transit = { from, to, healed }` ;
   `{"continue"}` ouvre la carte. Deck, bibelots, or, potions, épique et PV max sont gardés ; règle de zone,
   ennemis, rencontres, décors, marchand, chute d'épique et part de rares suivent la zone en cours.
-- **Nefarian battu** = `result = "won"` ; `Meta.record` ouvre alors la clé suivante de la classe.
+- **Nefarian ou Ashenwing battu** donne `result = "won"`. Une campagne héroïque gagnée ouvre le mythique pour le compte.
 - **Report immédiat** (`Meta.bank`, `Save.settle`) : à chaque boss battu, la méta reçoit l'épique de la classe
   liée à la zone, le commun du compte, les bibelots de clé, l'expérience des étapes franchies et les drapeaux ;
   rien n'attend la fin de l'expédition. `exp.unlock` et `exp.flags` restent figés au départ (un déblocage gagné

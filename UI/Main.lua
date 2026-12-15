@@ -225,6 +225,8 @@ local function buildBand(host, place)
   W.setSize(ks.count, 12)
   ks:Hide()
   UI.keystone = ks
+  UI.phenomenon = W.iconButton(band, BAND_SLOT, "square")
+  UI.phenomenon:Hide()
 end
 
 function UI.fillDeckTooltip(tt)
@@ -322,6 +324,21 @@ function UI.build()
   err.SetText = function(self, t) self.text:SetText(t) self._text = t end
   UI.err = err
 
+  -- Parchemin temporaire à la reprise. Ne prend ni la souris ni le clavier.
+  local recap = W.parchment(overlay)
+  recap:EnableMouse(false)
+  recap:SetFrameLevel(overlay:GetFrameLevel() + 2)
+  recap:SetSize(524, 98)
+  recap:SetPoint("CENTER", overlay, "CENTER", 0, 20)
+  recap.seal = W.classSeal(recap, 50)
+  recap.seal:SetPoint("LEFT", 28, 0)
+  recap.place = W.label(recap, "heavy", 18, C.parchInk, "OVERLAY", false)
+  recap.place:SetPoint("CENTER", 28, 13)
+  recap.detail = W.label(recap, "bold", 13, C.inkSoft, "OVERLAY", false)
+  recap.detail:SetPoint("CENTER", 28, -13)
+  recap:Hide()
+  UI.recap = recap
+
   f:SetScript("OnShow", function() UI.onShow() end)
   f:SetScript("OnHide", function() UI.onHide() end)
 
@@ -339,6 +356,7 @@ function UI.build()
 end
 
 function UI.flash(msg)
+  if UI.recap then UI.recap:Hide() end
   local err = UI.err
   if not err then return end
   err:SetText(msg)
@@ -371,7 +389,7 @@ local function layoutDots(r)
   local midW = UI.midW or 300
   local floors = r and r.floors
   -- ni sur la carte (elle montre les étapes) ni entre deux zones (aucune étape commencée)
-  local showDots = floors and UI.step and UI.step.kind ~= "map" and UI.step.kind ~= "transit"
+  local showDots = floors and (r.floor or 0) > 0 and not r.showReaction and UI.step and UI.step.kind ~= "map" and UI.step.kind ~= "transit"
   local n = showDots and math.min(floors - 1, #UI.dots) or 0
   local pipsW = showDots and (n * PIP_STEP + PIP_CUR) or 0
   local gap = showDots and 10 or 0
@@ -472,15 +490,39 @@ function UI.refreshInfo()
   -- clé, à gauche des bibelots
   local anchor = UI.relicIcons[math.max(1, UI.RELICS_SHOWN - math.min(nShown, UI.RELICS_SHOWN) + 1)]
   if nShown == 0 then anchor = UI.sep end
-  if r and (r.key or 0) > 0 then
-    UI.keystone.info = { id = r.key, title = "Mythic Keystone +" .. r.key, text = affixText(r) }
-    UI.keystone.count:SetText("+" .. r.key)
+  if r and (ns.Meta.isHeroic(r.mode) or (r.key or 0) > 0) then
+    local rule = ns.Meta.isHeroic(r.mode) and ns.Heroic.rule(r.zone, r.bossId)
+    if rule then
+      W.setIcon(UI.keystone.icon, ns.Art.enemies[rule.boss].icon or ns.Art.ui.map.boss, "heroic:" .. rule.boss)
+      local text = rule.text
+      if r.mode == "mythic" then
+        text = text .. "\n|cffd199ff" .. ns.ZoneView.wardTitle(r.zone, rule.boss) .. "|r\n" .. ns.Mythic.text
+      end
+      UI.keystone.info = { title = ns.Meta.modeName(r.mode) .. " · " .. rule.name, text = text }
+      UI.keystone.count:SetText("|cffffa020" .. ns.Meta.modeName(r.mode):sub(1, 1) .. "|r")
+    else
+      UI.keystone:SetItem("keystone", r.key)
+      UI.keystone.info = { id = r.key, title = "Mythic Keystone +" .. r.key, text = affixText(r) }
+      UI.keystone.count:SetText("+" .. r.key)
+    end
     UI.keystone:ClearAllPoints()
     UI.keystone:SetPoint("RIGHT", anchor, "LEFT", -8, 0)
     UI.keystone:Show()
     rightW = rightW + 8 + 25
   else
     UI.keystone:Hide()
+  end
+  local event = r and r.phenomenon
+  if event then
+    local b = UI.phenomenon
+    b:ClearAllPoints()
+    b:SetPoint("RIGHT", UI.keystone:IsShown() and UI.keystone or anchor, "LEFT", -8, 0)
+    W.setIcon(b.icon, ns.Art.statuses.instant, "zone:phenomenon")
+    b.info = { title = event.name, text = event.text, hint = "All fights in this zone, including the boss." }
+    b:Show()
+    rightW = rightW + 33
+  else
+    UI.phenomenon:Hide()
   end
   local shown = r and true or false
   for _, t in ipairs({ UI.hpLabel, UI.hpText, UI.hpMax, UI.goldIcon, UI.goldText }) do
@@ -503,12 +545,19 @@ function UI.refreshInfo()
     layoutDots(nil)
     return
   end
-  local cls = Controller.exp() and ns.Classes[Controller.exp().class]
+  local cls = ns.Classes[r.class]
   UI.className:SetText(cls and cls.name or "Slay the Dragon")
   UI.hpText:SetText(tostring(r.hp))
   UI.hpMax:SetText("/" .. r.maxHp)
   UI.goldText:SetText(tostring(math.max(0, r.gold - (hold.gold or 0))))
   local zone = r.act or ""
+  local rule = ns.Meta.isHeroic(r.mode) and ns.Heroic.rule(r.zone, r.bossId)
+  local c = Controller.combat()
+  if rule then
+    local line = c and ns.ZoneView.heroicLine(c, rule)
+    r.showReaction = line ~= nil
+    zone = line or ("|cffffa020" .. ns.Meta.modeName(r.mode) .. "|r · " .. zone)
+  end
   UI.zone:SetText(zone)
   layoutMid(rightW)
   layoutDots(r)
@@ -568,6 +617,7 @@ function UI.refresh()
   screen.frame:Show()
   screen:Show(step)
   UI.refreshInfo()
+  ns.Moments.arrive(step)
 end
 
 -- Choix générique depuis un écran (bouton, carte, nœud de carte). Une option qui remplacerait la carte
@@ -582,7 +632,9 @@ end
 
 Controller.onChange(function(kind, data)
   if not UI.frame then return end
+  UI.recap:Hide()
   if kind == "combat" then
+    ns.Moments.hide()
     local s = UI.screens.combat
     if UI.frame:IsShown() and UI.current == s then
       s:OnEvents(data)
@@ -627,6 +679,17 @@ end
 function UI.onShow()
   W.sound("open")
   UI.refresh()
+  local title, detail, cid = Controller.recap()
+  if title and (not UI.hiddenAt or UI.openReason == "flight" or GetTime() - UI.hiddenAt >= 60) then
+    local sheet = UI.recap
+    sheet.place:SetText(title)
+    sheet.detail:SetText(detail)
+    sheet.seal:SetClass(cid)
+    sheet:Show()
+    sheet.serial = (sheet.serial or 0) + 1
+    local serial = sheet.serial
+    W.delay(3.5, function() if sheet.serial == serial then sheet:Hide() end end)
+  end
   -- police d'addon chargée après coup : textes reposés (sinon certains restent vides jusqu'au survol)
   W.delay(0.1, function() if UI.isShown() then W.refreshFonts() end end)
   if not UI.fontsRefreshed then
@@ -636,6 +699,11 @@ function UI.onShow()
 end
 
 function UI.onHide()
+  ns.Moments.hide()
+  Controller.arrival = nil
+  UI.hiddenAt = GetTime()
+  UI.recap:Hide()
+  UI.err:Hide()
   -- fermée (Échap compris) : options et panneau des cartes fermés avec elle, rien ne reste ouvert au retour
   if UI.optionsFrame then UI.optionsFrame:Hide() end
   if UI.deckView then UI.deckView:Close() end

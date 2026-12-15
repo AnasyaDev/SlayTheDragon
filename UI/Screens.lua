@@ -866,16 +866,57 @@ end
 local Start = { kinds = { "start" } }
 UI.register("start", Start)
 
--- Rangée des classes : icônes de START_ICON unités (anneau compris) espacées de START_STEP, centrées dans
--- START_ROW_W ; au-delà, pas et taille réduits pour tenir dans le panneau. Haut de la rangée à START_TOP
--- sous le haut du panneau ; libellé des zones à START_ZONES (deux rangées de boutons : 4 puis 3, de
--- START_ZONE_W × START_ZONE_H, pas START_ZONE_DX / START_ZONE_DY) ; libellé des clés à START_KEYS. Panneau
--- en START_PANEL_Y, START_PANEL_H de haut (son bas reste au-dessus de la note, y 446).
+-- Page de gauche : personnage du joueur et trois cartes différentes du deck de départ.
+-- La première et les deux dernières privilégient les cartes propres à la classe.
+local function buildProfile(scr, f)
+  local paper = W.parchment(f)
+  paper:EnableMouse(false)
+  at(paper, f, 20, 54, 406, 108)
+  scr.identity = W.label(paper, "heavy", 19, C.parchInk, "OVERLAY", false)
+  scr.identity:SetPoint("TOP", 0, -16)
+  scr.intro = W.label(paper, "bold", 14, C.inkSoft, "OVERLAY", false)
+  scr.intro:SetPoint("TOP", 0, -47)
+  scr.intro:SetJustifyH("CENTER")
+  scr.samples = {}
+  for i = 1, 3 do
+    local card = W.card(f)
+    card:Hide()
+    scr.samples[i] = card
+  end
+end
+
+local function showProfile(scr, chosen)
+  local cid, o = chosen.cid, chosen.option
+  local cls = ns.Classes[cid]
+  scr.identity:SetText(o.label .. "   ·   Level " .. o.level .. "   ·   " .. cls.hp .. " HP")
+  local legend = scr.step.path and ns.Cards[scr.step.path]
+  scr.intro:SetText(Art.legendIntro[scr.step.path] or Art.classIntro[cid] or o.text or "")
+  local unique, seen = {}, {}
+  for _, id in ipairs(cls.deck or {}) do
+    if not seen[id] then
+      unique[#unique + 1], seen[id] = id, true
+    end
+  end
+  local n = min(3, #unique)
+  for i, card in ipairs(scr.samples) do
+    if i <= n then
+      local id = unique[i == 1 and 1 or #unique - n + i]
+      id = legend and legend.transforms and legend.transforms[id] or id
+      if id ~= card.cardId then card:SetCard(id, false) end
+      W.placeCard(card, scr.frame, 223 + (i - (n + 1) / 2) * 124, i == 2 and 446 or 460,
+        0.84, scr.frame:GetFrameLevel() + 6, scr.frame:GetFrameLevel() + 12)
+      card:Show()
+    else
+      W.hideCard(card)
+    end
+  end
+end
+
+-- Rangée des classes centrée au-dessus de la difficulté et du départ.
 local START_ICON, START_STEP, START_ROW_W, START_TOP = 64, 92, 520, 56
-local START_ZONES, START_ZONE_W, START_ZONE_H, START_ZONE_DX, START_ZONE_DY = 150, 126, 34, 132, 38
-local START_KEYS, START_PANEL_Y, START_PANEL_H = 258, 44, 392
-UI.START = { icon = START_ICON, step = START_STEP, rowW = START_ROW_W, top = START_TOP, keys = START_KEYS,
-  zones = START_ZONES, zoneW = START_ZONE_W, zoneH = START_ZONE_H, panelY = START_PANEL_Y, panelH = START_PANEL_H }
+local START_MODE, START_PANEL_Y, START_PANEL_H = 164, 100, 342
+UI.START = { icon = START_ICON, step = START_STEP, rowW = START_ROW_W, top = START_TOP, mode = START_MODE,
+  panelY = START_PANEL_Y, panelH = START_PANEL_H }
 
 -- Infobulle d'une classe : nom, PV et cartes (accueil), niveau de classe.
 local function fillClassTooltip(tt, o)
@@ -927,9 +968,8 @@ end
 -- au pas QL.path.dx, centrés dans le panneau, à QL.path.top sous son haut (sous le nom de la classe) ; un anneau
 -- vide (aucune légendaire) puis une légendaire par histoire de la classe. Débloquée : icône en couleur ; choisie : halo
 -- orange et anneau orangé ; verrouillée : son icône désaturée et assombrie, anneau gris, ni clic ni surbrillance.
--- Seulement si la classe a une légendaire écrite : tout ce qui suit descend alors de QL.path.shift (panneau
--- QL.path.grow plus haut, note d'autant plus bas).
-QL.path = { top = 148, size = 32, dx = 44, shift = 50, grow = 6, lockedK = 0.5, ringLocked = 0.55, ringNone = 0.75 }
+-- La hauteur du panneau augmente du même décalage que la difficulté.
+QL.path = { top = 151, size = 32, dx = 44, shift = 50, lockedK = 0.5, ringLocked = 0.55, ringNone = 0.75 }
 UI.START.path = QL.path
 
 function QL.pathPaint(b, h)
@@ -966,11 +1006,21 @@ function QL.pathIcon(parent)
     local o = btn.option
     if not o then return end
     if o.locked then tt:AddLine("Locked", 0.6, 0.6, 0.6)
-    elseif o.card then tt:AddLine(o.label, W.LEGENDARY_TEXT[1], W.LEGENDARY_TEXT[2], W.LEGENDARY_TEXT[3])
+    elseif o.card then
+      tt:AddLine(o.label, W.LEGENDARY_TEXT[1], W.LEGENDARY_TEXT[2], W.LEGENDARY_TEXT[3])
+      local leg = ns.Cards[o.card]
+      tt:AddLine((leg.text:gsub("^Legendary%.\n", "")), 1, 1, 1, true)
+      if leg.deckRule then tt:AddLine(leg.deckRule, 0.7, 1, 0.7, true) end
+      local d = ns.Cards[leg.spellOverride]
+      if d then
+        tt:AddLine(" ")
+        tt:AddLine(d.name .. "  ·  " .. d.cost .. " mana", 1, 0.8, 0.35)
+        tt:AddLine(d.spellRule or d.text, 1, 1, 1, true)
+      end
     else tt:AddLine(o.label, 1, 0.82, 0) end
   end, "ANCHOR_TOP")
   b.Paint = function(self, o)
-    self.option = o
+    self.option, self.selected = o, o.selected
     local leg = W.LEGENDARY_COLOR
     if o.card then
       W.setIcon(self.icon, W.cardArt(o.card), "card:" .. o.card)
@@ -1000,87 +1050,46 @@ end
 
 function Start:Build(f)
   self.hero = heroFigure(f)
-  local panel = W.dialog(f, "Slay the Dragon", 18)
-  at(panel, f, 280, START_PANEL_Y, 560, START_PANEL_H)
+  at(self.hero, f, 138, 158, 170, 200)
+  buildProfile(self, f)
+  local panel = W.dialog(f, "Choose a class", 18)
+  at(panel, f, 450, START_PANEL_Y, 560, START_PANEL_H)
   self.panel = panel
   self.title = panel.title
   -- Classes : une rangée d'icônes de classe dans le grand anneau doré, sans texte ; nom, PV, cartes et
   -- niveau dans l'infobulle ; la classe choisie a son halo doré, les autres sont assombries, et son
-  -- nom seul est écrit sous son icône. Autant d'icônes que de classes jouables (Start:Show).
+  -- nom est centré sous la rangée. Autant d'icônes que de classes jouables (Start:Show).
   self.classIcons = {}
-  self.className = W.label(panel, "bold", 14, C.wowGold)
+  self.className = W.label(panel, "heavy", 17, C.wowGold)
   self.className:Hide()
   -- voie de départ : médaillons (aucune légendaire, une par spécialisation qui en a une ; Start:Show)
   self.pathIcons = {}
-  for i = 1, 4 do self.pathIcons[i] = QL.pathIcon(panel) end
-  -- La campagne : une plaque rouge par zone, dans l'ordre (nom ; dessous, en petit, « Beaten », « Reached »,
-  -- « Not reached »), affichée et non choisie (toute expédition part de Westfall) : aucun clic, aucune
-  -- surbrillance ; la plus loin atteinte au liseré d'or ; pas encore atteinte : éteinte ; état en infobulle.
-  self.zoneLabel = W.label(panel, "bold", 15, C.wowGold)
-  self.zoneLabel:SetPoint("TOP", 0, -START_ZONES)
-  self.zoneLabel:SetText("Campaign")
-  self.zoneButtons = {}
-  for i = 1, #ns.Zone.ORDER do
-    local b = W.button(panel, "", START_ZONE_W, START_ZONE_H, nil, "red", 12.5)
-    b.status = W.label(b.face, "body", 10, C.textSoft, "OVERLAY")
-    b.status:SetPoint("CENTER", 0, -7.5)
-    b.active = false
-    W.tooltip(b, function(tt, btn)
-      local o = btn.option
-      if not o then return end
-      tt:AddLine(o.label or "", 1, 0.82, 0)
-      if o.text then tt:AddLine(o.text, 1, 1, 1, true) end
-    end, "ANCHOR_TOP")
-    b:Hide()
-    self.zoneButtons[i] = b
-  end
-  self.keyLabel = W.label(panel, "bold", 15, C.wowGold)
-  self.keyLabel:SetPoint("TOP", 0, -START_KEYS)
-  self.keyLabel:SetText("Mythic Keystone")
-  self.keyButtons = {}
-  -- clés +0…+5 : cases de barre d'action à l'icône de la clé, « +N » ; choisie : cadre doré ;
-  -- verrouillée : icône grise
-  for i = 1, 6 do
-    local b = CreateFrame("Button", nil, panel)
-    b:SetSize(46, 46)
-    local face = W.face(b)
-    b.slot = W.slotOn(face, 46)
-    W.setIcon(b.slot.icon, Art.keystone, "ui:keystone")
-    b.label = W.label(face, "heavy", 16, C.text, "OVERLAY")
-    b.label:SetPoint("CENTER", 0, 1)
-    -- survol : cadre doré de la case (tenu pour la clé choisie), sans grossir ; clé verrouillée : rien
-    -- ne s'allume (son infobulle dit pourquoi)
-    W.hoverable(b, { paint = function(self, h)
-      if self.option and self.option.disabled then h = 0 end
-      self.slot.hot:SetAlpha(max(h, self.selected and 1 or 0))
-    end })
+  self.modeLabel = W.label(panel, "bold", 15, C.wowGold)
+  self.modeLabel:SetText("Difficulty")
+  self.modeButtons = {}
+  for i = 1, 3 do
+    local b = W.button(panel, "", 150, 46, nil, "red", 16)
     b:SetScript("OnClick", function(btn) chooseOption(btn.option) end)
     W.tooltip(b, function(tt, btn)
       local o = btn.option
       if not o then return end
-      tt:AddLine("Key +" .. o.label:gsub("^%+", ""), 1, 0.82, 0)
-      if o.text then tt:AddLine(o.text, 1, 1, 1, true) end
-      if o.disabled and o.reason then tt:AddLine(o.reason, 1, 0.3, 0.3, true) end
+      tt:AddLine(o.label, 1, 0.82, 0)
+      tt:AddLine(o.text, 1, 1, 1, true)
+      if o.disabled then tt:AddLine(o.reason, 1, 0.45, 0.3, true) end
     end, "ANCHOR_TOP")
-    b:Hide()
-    self.keyButtons[i] = b
+    self.modeButtons[i] = b
   end
-  self.affixIcons = {}
-  for i = 1, 6 do
-    local b = W.iconButton(panel, 30, "round")
-    b:Hide()
-    self.affixIcons[i] = b
-  end
-  self.note = W.label(f, "bold", 14, C.textSoft, "OVERLAY")
-  at(self.note, f, 250, 446, 540, 0)
-  self.note:SetWidth(540)
+  -- Uniquement les alertes de sauvegarde et les points de talent après migration.
+  self.note = W.label(f, "bold", 15, C.textSoft, "OVERLAY")
+  self.note:SetPoint("TOP", panel, "BOTTOM", 0, -10)
+  self.note:SetWidth(550)
   self.note:SetJustifyH("CENTER")
   self.note:SetWordWrap(true)
-  self.go = W.button(f, "Start expedition", 230, 50, nil, "gold", 18)
-  at(self.go, f, 790, 494, 230, 50)
+  self.go = W.button(panel, "Start expedition", 230, 50, nil, "gold", 18)
+  self.go:SetPoint("BOTTOM", panel, "BOTTOM", 0, 25)
   self.go:SetScript("OnClick", function(btn) chooseOption(btn.option) end)
   self.meta = W.button(f, "Progress", 210, 44, nil, "red", 15)
-  at(self.meta, f, 24, 497, 210, 44)
+  at(self.meta, f, 118, 550, 210, 44)
   self.meta:SetScript("OnClick", function(btn) chooseOption(btn.option) end)
   UI.talentView.badgeOn(self.meta, nil) -- pastille des points de talent (créée éteinte)
   self.optionButtons = {}
@@ -1088,19 +1097,20 @@ end
 
 function Start:Show(step)
   self.step = step
-  UI.setStage({ scene = "road", board = true, veil = 0.2 })
+  local heroic = ns.Meta.isHeroic(step.mode)
+  UI.setStage({ scene = heroic and "night" or "road", board = true, veil = heroic and 0.15 or 0.2 })
   Scene.playerFigure(self.hero)
   self.optionButtons = {}
-  local classes, zones, keys, paths, others = {}, {}, {}, {}, {}
+  local classes, modes, paths, others = {}, {}, {}, {}
   for _, o in ipairs(step.options) do
     if o.group == "class" then classes[#classes + 1] = o
-    elseif o.group == "zone" then zones[#zones + 1] = o
-    elseif o.group == "key" then keys[#keys + 1] = o
+    elseif o.group == "mode" then modes[#modes + 1] = o
     elseif o.group == "path" then paths[#paths + 1] = o
     else others[#others + 1] = o end
   end
   -- voie de départ : médaillons centrés sous le nom de la classe ; le reste descend de dy
-  local np = min(#paths, #self.pathIcons)
+  local np = #paths
+  for i = #self.pathIcons + 1, np do self.pathIcons[i] = QL.pathIcon(self.panel) end
   local dy = np > 0 and QL.path.shift or 0
   for i, b in ipairs(self.pathIcons) do
     local o = paths[i]
@@ -1143,92 +1153,39 @@ function Start:Show(step)
       b:Hide()
     end
   end
-  -- nom seul de la classe choisie, sous son icône
+  -- Titre centré même aux extrémités, y compris avec le titre de vétéran.
   self.className:ClearAllPoints()
   if chosen then
-    self.className:SetPoint("TOP", self.panel, "TOP", chosen.x, -START_TOP - START_ICON - 6)
+    showProfile(self, chosen)
+    local tint = Art.classTint(chosen.cid, 1.25)
+    self.className:SetTextColor(tint[1], tint[2], tint[3])
+    self.className:SetPoint("TOP", self.panel, "TOP", 0, -START_TOP - START_ICON)
     self.className:SetText(withTitle(chosen.option.label, chosen.cid))
     self.className:Show()
   else
     self.className:Hide()
   end
-  self.panel:SetHeight(START_PANEL_H + (np > 0 and QL.path.grow or 0))
-  self.zoneLabel:ClearAllPoints()
-  self.zoneLabel:SetPoint("TOP", 0, -START_ZONES - dy)
-  -- campagne : 4 puis 3 plaques, chaque rangée centrée ; état sous le nom ; pas encore atteinte : éteinte
-  local perRow = 4
-  for i, b in ipairs(self.zoneButtons) do
-    local o = zones[i]
-    if o then
-      local row = floor((i - 1) / perRow)
-      local inRow = min(perRow, #zones - row * perRow)
-      local col = (i - 1) % perRow
-      b:ClearAllPoints()
-      b:SetPoint("TOP", self.panel, "TOP", (col - (inRow - 1) / 2) * START_ZONE_DX,
-        -START_ZONES - 24 - row * START_ZONE_DY - dy)
-      b.option = o
-      local off = o.status == "ahead" or o.status == "later"
-      b:SetText(o.label)
-      b.label:ClearAllPoints()
-      b.label:SetPoint("CENTER", 0, 5.5)
-      b.status:SetText(o.statusLabel or "")
-      local sc = o.status == "won" and C.healGreen or C.textSoft
-      b.status:SetTextColor(sc[1], sc[2], sc[3])
-      b.labelColor = off and C.textDim or C.wowGold
-      b.active = false
-      b.base:SetDesaturated(off)
-      b:SetSelected(o.farthest and true or false)
-      b:Show()
-      self.optionButtons[o.id] = b
-    else
-      b.option = nil
-      b:Hide()
-    end
+  self.panel:SetHeight(START_PANEL_H + dy)
+  self.modeLabel:ClearAllPoints()
+  self.modeLabel:SetPoint("TOP", 0, -START_MODE - dy)
+  for i, b in ipairs(self.modeButtons) do
+    local o = modes[i]
+    b:ClearAllPoints()
+    b:SetPoint("TOP", self.panel, "TOP", (i - 2) * 166, -START_MODE - 32 - dy)
+    b.option = o
+    b:SetText(o.label)
+    b.active = not o.disabled
+    b:SetSelected(o.selected)
+    b.base:SetDesaturated(o.disabled or false)
+    b:SetAlpha(o.disabled and 0.45 or o.selected and 1 or 0.8)
+    self.optionButtons[o.id] = b
   end
-  self.keyLabel:ClearAllPoints()
-  self.keyLabel:SetPoint("TOP", 0, -START_KEYS - dy)
-  for i, b in ipairs(self.keyButtons) do
-    local o = keys[i]
-    if o then
-      b:ClearAllPoints()
-      b:SetPoint("TOP", self.panel, "TOP", (i - (#keys + 1) / 2) * 56, -START_KEYS - 26 - dy)
-      b.option = o
-      b.label:SetText(o.label)
-      b.selected = o.selected and true or false
-      b.slot.icon:SetDesaturated(o.disabled and true or false)
-      b.slot.icon:SetVertexColor(o.disabled and 0.55 or 1, o.disabled and 0.55 or 1, o.disabled and 0.55 or 1, 1)
-      b.slot.hot:SetAlpha(b.selected and 1 or 0)
-      local lc = o.disabled and C.textDim or C.text
-      b.label:SetTextColor(lc[1], lc[2], lc[3])
-      W.setSize(b.label, o.selected and 18 or 16)
-      b:Show()
-      self.optionButtons[o.id] = b
-    else
-      b.option = nil
-      b:Hide()
-    end
-  end
-  local aff = step.affixes or {}
-  for i, b in ipairs(self.affixIcons) do
-    local id = aff[i]
-    if id then
-      b:ClearAllPoints()
-      b:SetPoint("TOP", self.panel, "TOP", (i - (#aff + 1) / 2) * 36, -START_KEYS - 90 - dy)
-      b:SetItem("affix", id)
-      b:Show()
-    else
-      b:Hide()
-    end
-  end
-  -- sous le panneau : la campagne de la classe (zone la plus loin, boss battus), puis la dernière expédition
-  local note = step.campaign or ""
-  if step.text and step.text ~= "" then note = note .. (note ~= "" and "\n" or "") .. step.text end
-  self.note:SetText(note)
-  at(self.note, self.frame, 250, 446 + (np > 0 and QL.path.grow or 0), 540, 0)
-  self.note:SetWidth(540)
+  self.note:SetText(step.text or "")
+  self.note:SetShown(step.text ~= nil and step.text ~= "")
   for _, o in ipairs(others) do
     if o.id == "go" then
       self.go.option = o
+      self.go:SetText(o.label)
       self.optionButtons[o.id] = self.go
     else
       self.meta.option = o
@@ -1248,7 +1205,7 @@ local Choice = { kinds = { "choice", "startRelic", "event" } }
 UI.register("choice", Choice)
 
 -- couleur du titre d'une rencontre rare (or sombre) ou d'histoire (violet sombre), sur le parchemin
-local RARITY_EDGE = { rare = Art.hex("#7a5200"), story = Art.hex("#55237d") }
+local RARITY_EDGE = { weather = Art.hex("#204c76"), rare = Art.hex("#7a5200"), story = Art.hex("#55237d"), journey = Art.hex("#10504a") }
 
 function Choice:Build(f)
   self.hero = heroFigure(f)
@@ -1283,7 +1240,7 @@ function Choice:Show(step)
   UI.setStage({ scene = step.scene or Controller.scene(), board = true })
   Scene.playerFigure(self.hero)
   Scene.setName(self.npc, step.kind == "event" and (step.speaker or "") or "")
-  local edge = RARITY_EDGE[step.rarity or ""]
+  local edge = RARITY_EDGE[step.weather and "weather" or step.journey and "journey" or step.rarity or ""]
   self.bubble:SetWidth(npcShown and 440 or 480)
   self.bubble:Set(step.title, step.text, edge, step.questClass)
   at(self.bubble, self.frame, npcShown and 297 or 277, 62)
@@ -1457,6 +1414,10 @@ function Reward:Build(f)
   self.bubble = bubble(f)
   self.bubble:SetWidth(480)
   at(self.bubble, f, 277, 44)
+  self.epilogue = bubble(f)
+  self.epilogue:SetWidth(604)
+  at(self.epilogue, f, 215, 58)
+  self.epilogue:Hide()
   self.cards = {}
   for i = 1, 4 do
     local c = W.card(f)
@@ -1543,7 +1504,13 @@ function Reward:Show(step)
     self.chest:Hide()
   end
   -- bulle : texte « après coup » d'une rencontre
-  if step.rewardKind == "event" and step.after and not closed then
+  if step.epilogue then
+    self.epilogue:Set(nil, step.epilogue)
+    self.epilogue:Show()
+  else
+    self.epilogue:Hide()
+  end
+  if step.after and not closed then
     self.bubble:Set(step.title, step.after)
     self.bubble:Show()
   else
@@ -1953,6 +1920,8 @@ local function serviceButton(parent)
 end
 
 function Shop:Build(f)
+  self.discount = W.label(f, "heavy", 18, C.goldText)
+  self.discount:SetPoint("TOP", f, "TOP", 0, -551)
   self.cards = {}
   for i = 1, 7 do
     local c = W.card(f)
@@ -2002,6 +1971,8 @@ end
 
 function Shop:Show(step)
   self.step = step
+  self.discount:SetText(step.discount and step.title or "")
+  self.discount:SetShown(step.discount ~= nil)
   UI.setStage({ scene = "shop", board = true, veil = 0.4 })
   self.pile:Sync()
   local r = Controller.runInfo()
@@ -2092,6 +2063,7 @@ end
 -- (hors de portée aussi estompées) ; position : botte ailée de la carte de vol au-dessus de l'étape ;
 -- boss : portrait dans le grand anneau, dragon d'or, ruban à son nom ; liens : traits de trajet de taxi
 -- (chemin parcouru et départs possibles pleins, le reste estompé). Aucune légende ; infobulle = nom du type.
+do
 local Map = { kinds = { "map" } }
 UI.register("map", Map)
 
@@ -2107,6 +2079,19 @@ function Map:Build(f)
   self.canvas = CreateFrame("Frame", nil, f)
   self.canvas:SetAllPoints()
   self.canvas:SetFrameLevel(sheet:GetFrameLevel() + 2)
+  local function line(y, width)
+    local rule = W.rect(self.canvas, "BORDER", 1, C.mapEdge, 0.48)
+    rule:SetPoint("TOP", self.canvas, "TOP", 0, -y)
+    rule:SetSize(width, 1)
+  end
+  self.title = W.label(self.canvas, "heavy", 27, C.parchInk, "OVERLAY", false)
+  self.title:SetPoint("TOP", 0, -80)
+  line(125, 320)
+  line(480, 650)
+  self.caption = W.label(self.canvas, "bold", 16, C.parchInk, "OVERLAY", false)
+  self.caption:SetPoint("TOP", 0, -494)
+  self.hint = W.label(self.canvas, "bold", 16, C.inkSoft, "OVERLAY", false)
+  self.hint:SetPoint("TOP", 0, -522)
   self.nodes = {}
   self.lines = {}
   self.optionButtons = {}
@@ -2160,10 +2145,85 @@ local function nodeButton(self, i)
   end)
   W.tooltip(b, function(tt, btn)
     local node = btn.node
-    if node and node.kind ~= "event" then tt:AddLine(node.label or node.kind, 1, 0.82, 0) end
+    if node and node.kind == "boss" then
+      tt:AddLine(self.step.bossName or node.label, 1, 0.82, 0)
+      if self.step.bossTip then tt:AddLine(self.step.bossTip, 1, 1, 1, true) end
+    elseif node and node.kind ~= "event" then tt:AddLine(node.label or node.kind, 1, 0.82, 0) end
+    if node and node.secret then
+      local guardian = ns.Enemies[node.secret.group[1]]
+      tt:AddLine("Secret path · " .. guardian.name, 1, 0.52, 0.15)
+      tt:AddLine(guardian.roadHint, 1, 1, 1, true)
+      if self.step.mode == "mythic" then
+        tt:AddLine("Mythic escort: " .. ns.Enemies[node.secret.escort].name, 0.82, 0.6, 1, true)
+      end
+      tt:AddLine("Win a legendary relic or keep the original fight.", 1, 0.82, 0, true)
+    end
+    local rule = self.step.heroic
+    if node and node.kind == "boss" and rule then
+      tt:AddLine(rule.name, 1, 0.52, 0.15)
+      tt:AddLine(rule.text, 1, 1, 1, true)
+    end
+    if self.step.mode == "mythic" and node and (node.kind == "boss" or node.kind == "elite" or node.secret) then
+      tt:AddLine(ns.ZoneView.wardTitle(self.step.zone, self.step.bossId), 0.82, 0.6, 1, true)
+      tt:AddLine(ns.Mythic.text, 1, 1, 1, true)
+    end
   end, "ANCHOR_TOP")
+  b.onEnterExtra = function(btn)
+    if btn.node and btn.node.state == "available" then self:Preview(btn.node) end
+  end
+  b.onLeaveExtra = function(btn)
+    if btn.node and self.previewNode == btn.node then self:Preview(nil) end
+  end
   self.nodes[i] = b
   return b
+end
+
+-- Ensemble des étapes encore joignables depuis une ou plusieurs entrées.
+-- Les options du contrôleur tiennent déjà compte des raccourcis.
+local function routes(nodes, entries)
+  local seen = {}
+  local function visit(id)
+    local n = nodes[id]
+    if not n or seen[id] then return end
+    seen[id] = true
+    for _, to in ipairs(n.links) do visit(to) end
+  end
+  for _, e in ipairs(entries) do visit(e.id) end
+  return seen
+end
+
+function Map:Preview(node)
+  self.previewNode = node
+  local path = node and routes(self.index, { node })
+  local nextNames = {}
+  for _, n in ipairs(self.step.nodes) do
+    local b = self.optionButtons[n.id]
+    local mute = path and n.state ~= "done" and n.state ~= "current" and not path[n.id]
+    b.face:SetAlpha(mute and 0.32 or 1)
+  end
+  for k = 1, self.linkCount do
+    local edge = self.lines[k]
+    local on = path and path[edge.source] and path[edge.target]
+    edge:SetAlpha(on and 1 or (path and 0.18 or edge.baseAlpha))
+    edge:SetVertexColor(on and 0.85 or 1, on and 0.46 or 1, on and 0.12 or 1)
+  end
+  if node then
+    for _, to in ipairs(node.links) do
+      local n = self.index[to]
+      nextNames[#nextNames + 1] = n.kind == "boss" and self.step.bossName or n.label
+    end
+  end
+  local stage = node or self.step.options[1] and self.index[self.step.options[1].id]
+  local event = self.step.phenomenon
+  local tip = self.step.secret and "Secret path revealed   ·   Follow the crown to challenge the guardian."
+    or self.step.clue and "A hidden path lies ahead. Watch for a crown after stage two."
+  self.caption:SetText(("Stage %d of %d   ·   %s"):format(stage and stage.floor or self.step.floors,
+    self.step.floors, node and node.label or event and event.name or "Choose your route"))
+  local rule = self.step.heroic
+  local warning = self.step.bossName and (self.step.bossName .. (rule and ("   ·   " .. rule.name) or "")
+    .. "   ·   Hover over the boss for tactics.")
+  self.hint:SetText(#nextNames > 0 and ("Then   " .. table.concat(nextNames, "   /   "))
+    or tip or event and event.text or warning or node and self.step.bossName or "Hover over a glowing stage to preview the route.")
 end
 
 local function nodePos(node, floors)
@@ -2175,24 +2235,27 @@ local function nodePos(node, floors)
 end
 
 -- step : étape « map » (bossName ; zone : icône du boss de la zone, Art.ui.mapBoss, repli Art.ui.map.boss).
-local function paintNode(b, node, step)
+local function paintNode(b, node, step, reachable)
   local st, kind = node.state, node.kind
   local bossName = step.bossName
   local boss = kind == "boss"
-  local elite = kind == "elite"
+  local elite = kind == "elite" and not node.secret
   local cur = st == "current"
   -- case de quête de classe (genre « quest ») : taille d'élite, icône de la classe, anneau et halo à la couleur de la
-  -- classe, gardés hors de portée (maquettes carte-A, carte-A-loin) ; franchie : grisée comme les autres
-  local quest = kind == "quest" and st ~= "done" and step.class or nil
-  local size = boss and 78 or ((elite or kind == "quest") and 54 or NODE)
+  -- classe tant que la quête est encore joignable.
+  local quest = kind == "quest" and (reachable or cur) and step.class or nil
+  local size = node.secret and 56 or boss and 78 or (elite and 54 or kind == "quest" and 48 or NODE)
   b:SetSize(size, size)
   b.hl:SetSize(size * 1.6, size * 1.6)
   b.icon:ClearAllPoints()
   local inset = boss and size * 0.12 or size * 0.16
   b.icon:SetPoint("TOPLEFT", inset, -inset)
   b.icon:SetPoint("BOTTOMRIGHT", -inset, inset)
-  local zoneBoss = boss and step.zone and Art.ui.mapBoss and Art.ui.mapBoss[step.zone]
-  if kind == "quest" and step.class then
+  local chief = boss and Art.enemies[step.bossId]
+  local zoneBoss = chief and chief.icon or boss and step.zone and Art.ui.mapBoss[step.zone]
+  if node.secret then
+    W.setIcon(b.icon, Art.relics.crown_of_the_fallen, "map:secret")
+  elseif kind == "quest" and step.class then
     W.setIcon(b.icon, Art.class(step.class), "class:" .. tostring(step.class))
   else
     W.setIcon(b.icon, zoneBoss or Art.ui.map[kind] or Art.ui.map.event, "map:" .. tostring(kind))
@@ -2204,16 +2267,22 @@ local function paintNode(b, node, step)
   b.big:SetShown(boss)
   b.elite:SetShown(elite)
   b.icon:SetShown(not elite)
-  -- état : en couleur (accessible, position, boss), grisé (franchie), grisé et estompé (hors de portée)
+  -- Distinguer une étape à venir d'une branche définitivement écartée.
   local live = cur or st == "available" or boss
-  local grey = not live
+  local grey = not (live or reachable)
   for _, t in ipairs({ b.icon, b.ring, b.elite }) do
     t:SetDesaturated(grey)
-    t:SetAlpha((st == "done" or live) and 1 or 0.55)
+    t:SetAlpha(live and 1 or (reachable and 0.78 or st == "done" and 0.85 or 0.28))
   end
   if st == "done" then b.icon:SetVertexColor(0.8, 0.8, 0.8, 1) else b.icon:SetVertexColor(1, 1, 1, 1) end
   b.ring:SetVertexColor(1, 1, 1, 1)
-  if quest then
+  if node.secret then
+    b.ring:SetVertexColor(1, 0.67, 0.28, 1)
+    b.halo:SetSize(size * 2.2, size * 2.2)
+    b.halo:SetVertexColor(1, 0.38, 0.05, 1)
+    b.halo:SetAlpha(1)
+    b.halo:Show()
+  elseif quest then
     local reach = st == "available" or cur
     b.icon:SetDesaturated(false)
     b.icon:SetAlpha(reach and 1 or 0.9)
@@ -2228,9 +2297,9 @@ local function paintNode(b, node, step)
     b.halo:Show()
   -- halo léger des étapes accessibles
   elseif st == "available" then
-    b.halo:SetSize(size * 1.7, size * 1.7)
+    b.halo:SetSize(size * 2, size * 2)
     b.halo:SetVertexColor(C.gold[1], C.gold[2], C.gold[3], 1)
-    b.halo:SetAlpha(0.55)
+    b.halo:SetAlpha(0.95)
     b.halo:Show()
   else
     b.halo:Hide()
@@ -2263,17 +2332,23 @@ function Map:Line(k, x1, y1, x2, y2, thick, alpha)
   t:SetSize(len, thick)
   t:SetPoint("CENTER", self.frame, "TOPLEFT", (x1 + x2) / 2, -(y1 + y2) / 2)
   t:SetRotation(math.atan2(-dy, dx))
-  t:SetAlpha(alpha)
+  t.baseAlpha = alpha
   t:Show()
 end
 
 function Map:Show(step)
   self.step = step
+  local exp = Controller.exp()
+  ns.PartyView.map(self, exp and exp.party, exp and exp.zone)
   UI.setStage({ scene = false, board = false })
   -- étapes accessibles connues : préchargement des modèles de la prochaine scène possible
   Scene.preload(Scene.nextNeeds(Controller.exp()))
   local nodes = step.nodes or {}
   local floors = step.floors or 8
+  self.title:SetText((step.heroic and (ns.Meta.modeName(step.mode) .. "   ·   ") or "") .. ns.Zone.name(step.zone))
+  self.index = {}
+  for _, node in ipairs(nodes) do self.index[node.id] = node end
+  local reachable = routes(self.index, step.options)
   local byId, stateOf, pos = {}, {}, {}
   self.optionButtons = {}
   for i = 1, max(#nodes, #self.nodes) do
@@ -2285,7 +2360,7 @@ function Map:Show(step)
       stateOf[node.id] = node.state
       local x, y = nodePos(node, floors)
       pos[node.id] = { x, y }
-      paintNode(b, node, step)
+      paintNode(b, node, step, reachable[node.id])
       b:ClearAllPoints()
       b:SetPoint("CENTER", self.frame, "TOPLEFT", x, -y)
       b:Show()
@@ -2311,16 +2386,19 @@ function Map:Show(step)
         k = k + 1
         if walked then self:Line(k, p1[1], p1[2], p2[1], p2[2], 27, 1)
         elseif nextUp then self:Line(k, p1[1], p1[2], p2[1], p2[2], 27, 0.95)
-        else self:Line(k, p1[1], p1[2], p2[1], p2[2], 22, 0.55) end
+        else self:Line(k, p1[1], p1[2], p2[1], p2[2], 22, reachable[from.id] and 0.64 or 0.2) end
+        self.lines[k].source, self.lines[k].target = from.id, to
       end
     end
   end
   for i = k + 1, #self.lines do self.lines[i]:Hide() end
+  self:Preview(nil)
   self.options = step.options or {}
   for _, o in ipairs(self.options) do
     if not self.optionButtons[o.id] then self.optionButtons[o.id] = byId[o.id] end
   end
 end
+end -- Map
 
 ---------------------------------------------------------------------------
 -- Entre deux zones : le décor de la zone suivante, le héros, un panneau (nom de la zone, sa place dans la
@@ -2467,6 +2545,11 @@ function Progress:Build(f)
     b:Hide()
     self.bars[i] = b
   end
+  -- Sous les boutons, hors de la zone défilante des déblocages.
+  self.recap = W.label(f, "bold", 15, C.cream)
+  self.recap:SetPoint("TOP", f, "TOP", 0, -560)
+  self.completed = W.label(f, "bold", 14, W.LEGENDARY_TEXT)
+  self.completed:SetPoint("TOP", f, "TOP", 0, -583)
   self.journal = {}
   for i = 1, 8 do
     local fs = W.label(panel, "body", 12, C.textSoft)
@@ -2475,7 +2558,7 @@ function Progress:Build(f)
     self.journal[i] = fs
   end
   self.buttons = {}
-  for i = 1, 3 do
+  for i = 1, 4 do
     local b = W.button(f, "", 220, i == 1 and 50 or 44, nil, i == 1 and "gold" or "red", i == 1 and 18 or 15)
     b:SetScript("OnClick", function(btn) chooseOption(btn.option) end)
     UI.talentView.badgeOn(b, nil) -- pastille des points de talent (« Spend talent points »), créée éteinte
@@ -2497,6 +2580,12 @@ function Progress:Show(step)
   self.step = step
   UI.setStage({ scene = step.kind == "end" and Controller.scene() or "road", board = true, veil = 0.45 })
   local up = step.kind == "end" and Shelf.any(step.unlocks)
+  local stats = {}
+  for _, stat in ipairs(step.recap or {}) do
+    stats[#stats + 1] = stat.label .. "  |cffffd660" .. stat.value .. "|r"
+  end
+  self.recap:SetText(table.concat(stats, "      ·      "))
+  self.completed:SetText(step.completed or "")
   self.title:SetText(step.title or "")
   local tc = C.wowGold
   if step.kind == "end" then tc = step.won and C.healGreen or C.badText end
@@ -2594,19 +2683,22 @@ UI.register("classProgress", ClassProgress)
 local CP_SCALE, CP_PITCH, CP_X0, CP_LABEL_X, CP_LABEL_W = 0.6, 84, 190, 18, 128
 local CP_ROW_TOP, CP_ROW_H = 112, 122
 local CP_RELIC, CP_RELIC_DX, CP_RELIC_X, CP_RELIC_LABEL_R = 46, 62, 612, 574
--- En-tête (19/11/2026, six classes et trois onglets) : icônes des classes de CP_TAB au pas CP_TAB_DX à partir du
--- centre CP_TAB_X ; barre de niveau en CP_BAR_X (CP_BAR_W) ; onglets « Cards », « Zones », « Talents » de CP_TABB_W
--- à partir de CP_TABB_X (pas CP_TABB_DX), « Log » en CP_LOG_X, « Back » en CP_BACK_X.
-local CP_TAB, CP_TAB_DX, CP_TAB_X, CP_TAB_Y = 40, 48, 46, 76
-local CP_BAR_X, CP_BAR_W = 322, 210
-local CP_TABB_X, CP_TABB_W, CP_TABB_DX, CP_TABB_H, CP_TABB_Y = 546, 90, 94, 40, 54
-local CP_LOG_X, CP_LOG_W, CP_BACK_X, CP_BACK_W = 834, 78, 918, 98
+-- L'en-tête conserve la même hauteur dans les cinq vues. Laisser de la place
+-- entre Talents et Stories pour la pastille des points.
+local CP_TAB, CP_TAB_DX, CP_TAB_X, CP_TAB_Y = 40, 48, 41, 76
+local CP_BAR_X, CP_BAR_W = 303, 147
+local CP_TABB_H, CP_TABB_Y = 40, 54
+local CP_LOG_X, CP_LOG_W, CP_BACK_X, CP_BACK_W = 878, 55, 938, 74
+local CP_TABS = {
+  { "cards", "Cards", 461, 70 }, { "zones", "Zones", 534, 70 }, { "talents", "Talents", 607, 80 },
+  { "stories", "Stories", 699, 76 }, { "collection", "Collection", 778, 96 },
+}
 -- 36 emplacements : 34 de la grille commune, plus les cartes hors grille (Rogue : Nightblade). Une rangée
 -- de plus de CP_ROW_MAX cartes resserre son pas pour garder le même bord droit.
 local CP_SLOTS, CP_ROWS, CP_ROW_MAX = 36, 4, 10
 -- Onglet « Zones » : colonnes de CP_ZONE_DX à partir de CP_ZONE_TOP (nom, état, clés), carte de zone à
 -- CP_ZONE_SCALE, bibelots de clé en cases de CP_ZONE_RELIC au pas CP_ZONE_RELIC_DX.
-local CP_ZONE_DX, CP_ZONE_TOP, CP_ZONE_SCALE, CP_ZONE_RELIC, CP_ZONE_RELIC_DX = 140, 124, 0.85, 36, 40
+local CP_ZONE_DX, CP_ZONE_TOP, CP_ZONE_SCALE, CP_ZONE_RELIC, CP_ZONE_RELIC_DX = 140, 162, 0.85, 36, 40
 UI.CP = { scale = CP_SCALE, pitch = CP_PITCH, x0 = CP_X0, rowTop = CP_ROW_TOP, rowH = CP_ROW_H,
   relic = CP_RELIC, relicDx = CP_RELIC_DX, relicX = CP_RELIC_X, zoneDx = CP_ZONE_DX, zoneTop = CP_ZONE_TOP,
   zoneScale = CP_ZONE_SCALE, zoneRelic = CP_ZONE_RELIC }
@@ -2661,12 +2753,12 @@ function ClassProgress:Build(f)
   -- barre d'expérience (W.repBar)
   self.bar = W.repBar(panel, CP_BAR_W)
   at(self.bar, f, CP_BAR_X, 72, CP_BAR_W, 14)
-  -- onglets (« Cards », « Zones », « Talents » : l'affiché au liseré d'or ; Talents : pastille des points à
-  -- dépenser), journal, retour
-  self.tabBtns = {}
-  for i, label in ipairs({ "Cards", "Zones", "Talents" }) do
-    local b = W.button(f, label, CP_TABB_W, CP_TABB_H, nil, "red", 14)
-    at(b, f, CP_TABB_X + (i - 1) * CP_TABB_DX, CP_TABB_Y, CP_TABB_W, CP_TABB_H)
+  self.tabBtns, self.tabById = {}, {}
+  for i, t in ipairs(CP_TABS) do
+    local b = W.button(f, t[2], t[4], CP_TABB_H, nil, "red", 13)
+    at(b, f, t[3], CP_TABB_Y, t[4], CP_TABB_H)
+    b:SetFrameLevel(lv + 4)
+    self.tabById["ptab:" .. t[1]] = b
     b:SetScript("OnClick", function(btn) chooseOption(btn.option) end)
     self.tabBtns[i] = b
   end
@@ -2677,7 +2769,7 @@ function ClassProgress:Build(f)
   self.back = W.button(f, "Back", CP_BACK_W, 46, nil, "gold", 18)
   at(self.back, f, CP_BACK_X, 51, CP_BACK_W, 46)
   self.back:SetScript("OnClick", function(btn) chooseOption(btn.option) end)
-  for _, b in ipairs({ self.tabBtns[1], self.tabBtns[2], self.tabBtns[3], self.metaBtn, self.back }) do
+  for _, b in ipairs({ self.metaBtn, self.back }) do
     b:SetFrameLevel(lv + 4)
   end
   UI.talentView.badgeOn(self.tabBtns[3], nil)
@@ -2711,14 +2803,16 @@ function ClassProgress:Build(f)
     self.relics[i] = b
   end
   -- onglet « Zones » : une colonne par zone (nom, état, clés, carte de zone, bibelots de clé +1 / +3 / +5)
+  self.campaign = W.label(panel, "bold", 16, C.wowGold, "OVERLAY")
+  self.campaign:SetPoint("TOP", f, "TOP", 0, -118)
   self.zoneCols = {}
   for i = 1, #ns.Zone.ORDER do
     local col = {}
     col.name = W.label(panel, "bold", 14, C.wowGold, "OVERLAY")
     col.name:SetWordWrap(false)
-    col.status = W.label(panel, "body", 11.5, C.text, "OVERLAY")
+    col.status = W.label(panel, "bold", 14, C.text, "OVERLAY")
     col.status:SetWordWrap(false)
-    col.keys = W.label(panel, "body", 11, C.textSoft, "OVERLAY")
+    col.keys = W.label(panel, "bold", 13, C.textSoft, "OVERLAY")
     col.keys:SetWordWrap(false)
     col.card = W.card(f)
     col.card:SetFrameLevel(lv + 5)
@@ -2780,13 +2874,14 @@ function ClassProgress:ShowZones(zones, shown)
         fs:Show()
       end
       place(col.name, CP_ZONE_TOP, z.name, 14)
-      place(col.status, CP_ZONE_TOP + 20, z.statusLabel or "", 11.5)
+      place(col.status, CP_ZONE_TOP + 20, z.statusLabel or "", 14)
       local sc = STATUS_COLOR[z.status] or C.text
       col.status:SetTextColor(sc[1], sc[2], sc[3])
-      -- meilleure clé à laquelle la classe a battu le boss de la zone (bibelots de clé +1, +3, +5)
+      -- victoires héroïques sur le boss de la zone pour cette classe
       local keyText = ""
-      if z.status == "won" and (z.bestKey or -1) >= 0 then keyText = "Best key +" .. z.bestKey end
-      place(col.keys, CP_ZONE_TOP + 36, keyText, 11)
+      if z.heroicWins > 0 then keyText = "Heroic wins: " .. z.heroicWins end
+      if (z.mythicWins or 0) > 0 then keyText = "Heroic " .. z.heroicWins .. " · Mythic " .. z.mythicWins end
+      place(col.keys, CP_ZONE_TOP + 42, keyText, 13)
       local e = z.card
       col.card.entry, col.lock.entry = e, e
       if e.unlocked then
@@ -2816,7 +2911,7 @@ function ClassProgress:ShowZones(zones, shown)
           b:Show()
           lbl:ClearAllPoints()
           lbl:SetPoint("TOP", self.frame, "TOPLEFT", rx, -(relicY + CP_ZONE_RELIC + 3))
-          lbl:SetText("+" .. ke.level)
+          lbl:SetText(({ "I", "II", "III" })[ke.level])
           lbl:Show()
         else
           b:Hide()
@@ -2859,6 +2954,8 @@ function ClassProgress:Show(step)
     b:SetFrameLevel(self.panel:GetFrameLevel() + 4)
     self.tabs[i] = b
   end
+  local pitch = min(CP_TAB_DX, (CP_BAR_X - CP_TAB_X - 10) / max(1, #tabs - 0.5))
+  local size = min(CP_TAB, floor(pitch - 4))
   for i, b in ipairs(self.tabs) do
     local o = tabs[i]
     if o then
@@ -2867,7 +2964,8 @@ function ClassProgress:Show(step)
         b.cid = cid
         W.setIcon(b.icon, Art.class(cid), "class:" .. tostring(cid))
       end
-      at(b, self.frame, CP_TAB_X + (i - 1) * CP_TAB_DX - CP_TAB / 2, CP_TAB_Y - CP_TAB / 2, CP_TAB, CP_TAB)
+      b:Resize(size)
+      at(b, self.frame, CP_TAB_X + (i - 1) * pitch - size / 2, CP_TAB_Y - size / 2, size, size)
       b.option = o
       b:SetSelected(o.selected)
       b:Show()
@@ -2881,12 +2979,11 @@ function ClassProgress:Show(step)
   -- titre de la classe sous la barre de niveau (« Priest — Dragonslayer »)
   local named = withTitle(step.bar and step.bar.label, step.class)
   if named ~= (step.bar and step.bar.label or "") then self.bar.detail:SetText(named) end
-  local TAB_INDEX = { ["ptab:cards"] = 1, ["ptab:zones"] = 2, ["ptab:talents"] = 3 }
   self.metaBtn.option = nil
   self.metaBtn:Hide() -- (pendant une expédition : pas de journal)
   for _, b in ipairs(self.tabBtns) do b.option = nil b:Hide() end
   for _, o in ipairs(others) do
-    local b = o.group == "tab" and self.tabBtns[TAB_INDEX[o.id] or 1] or (o.id == "ui:meta" and self.metaBtn or self.back)
+    local b = o.group == "tab" and self.tabById[o.id] or (o.id == "ui:meta" and self.metaBtn or self.back)
     b.option = o
     b:SetText(o.label)
     if o.group == "tab" then
@@ -2897,10 +2994,13 @@ function ClassProgress:Show(step)
     self.optionButtons[o.id] = b
   end
   local zonesTab = step.tab == "zones"
-  local cardsTab = step.tab ~= "zones" and step.tab ~= "talents"
+  local cardsTab = step.tab == "cards" or not step.tab
+  self.campaign:SetText(step.campaign or "")
+  self.campaign:SetShown(zonesTab)
   self:ShowZones(step.zones, zonesTab)
   if step.tab == "talents" then UI.talentView.show(self, step) else UI.talentView.hide(self) end
-  -- rangées de cartes (onglet « Cards » ; vides sur les onglets « Zones » et « Talents »)
+  UI.collectionView.show(self, step)
+  -- Rangées de cartes de progression par niveau.
   local slot = 0
   for r = 1, CP_ROWS do
     local row = cardsTab and step.rows and step.rows[r]
@@ -2965,6 +3065,7 @@ function ClassProgress:Show(step)
 end
 
 function ClassProgress:OnHide()
+  UI.collectionView.hide(self)
   for i = 1, CP_SLOTS do W.hideCard(self.cards[i]) end
   for _, col in ipairs(self.zoneCols) do W.hideCard(col.card) end
 end

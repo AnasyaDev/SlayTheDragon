@@ -1,14 +1,16 @@
 # Quêtes de classe et cartes légendaires
 
-Socle du 15/12/2026. Moteur : `Core/Quests.lua` (`ns.Quest`, registre `ns.Quests`) ; histoires et rencontres :
-`Data/Quests.lua` ; cartes, bibelots et ennemi d'une histoire : le fichier de la classe (`Data/Warlock.lua`) et
-`Data/Quests.lua`. Tests : `Sim/tests_quests.lua` (`lua5.1` et `luajit` → `ALL PASS`). Première histoire :
-Warlock Affliction. Les autres classes n'ont aucune histoire : leurs expéditions sont inchangées (rapports
-identiques à graine égale, Priest et Rogue, 100 campagnes au bot `human`).
+Le [document de suivi](feuille-de-route.md#registre-des-histoires-livrées) recense les 20 histoires et leurs 60 chapitres.
+Le moteur est dans `Core/Quests.lua`. Le pacte de Gakin est défini par `Data/Quests.lua` et `Data/Warlock.lua`.
+Les huit récits suivants sont dans `Data/ClassStories.lua`. Les onze histoires de spécialisation sont dans `Data/PathStories.lua` et utilisent la même fonction `ns.Quest.story`. Les illustrations sont dans `UI/Art/quests.lua`.
+
+Les 23 légendaires se répartissent entre `Data/Demonology.lua`, `Data/LegendarySpells.lua`, `Data/DruidForms.lua`, `Data/Grove.lua` et les six fichiers `Data/Paths*.lua`. Chaque légendaire référence son sort par `spellOverride` et ses cartes alternatives par `transforms`. Fureur utilise aussi `alternates` pour les exemplaires successifs de Strike et Ombre utilise `faces` pour les cartes qui basculent dans le Vide. Le moteur applique les variantes au début du combat. Un combat sauvegardé garde ses instances en cours.
+
+Les tests de référence sont `Sim/tests_quests.lua`, `Sim/tests_stories.lua`, `Sim/tests_paths.lua`, `Sim/tests_paths_*.lua` et `Sim/tests_druid_forms.lua`. Les essais en interface passent par `Sim/ui_harness.lua`.
 
 ## Règles
 
-- **Une histoire par voie de classe**, trois chapitres. Un chapitre = une case « Class Quest » (`kind = "quest"`,
+- **Trois chapitres par histoire**. Plusieurs voies peuvent partager une histoire. Un chapitre = une case « Class Quest » (`kind = "quest"`,
   distincte de « ? ») posée sur la carte de la zone du chapitre ; elle ouvre la rencontre du chapitre, qui donne un
   **objet** (carte injouable ou bibelot) dont le texte dit comment résoudre le chapitre. Toujours une sortie :
   vendre ou refuser.
@@ -24,6 +26,14 @@ identiques à graine égale, Priest et Rogue, 100 campagnes au bot `human`).
   l'expédition (l'objet disparaît, la case revient à l'expédition suivante, compteur à zéro).
 - **Chapitre 3 résolu** : la légendaire de l'histoire est débloquée pour le compte (et entre au deck de
   l'expédition en cours s'il n'en a pas déjà une).
+
+- **Choix supplémentaires**. Le champ facultatif `alternatives` ajoute des légendaires au choix de départ. Le chapitre final débloque la liste entière en une fois. Seule la légendaire principale rejoint le deck en cours. *The Borrowed Skin* donne ainsi accès à The Wild Within, Druid of the Claw, Druid of the Fang et Druid of the Moon. La progression `meta.quests.druid_feral` suffit aussi sur une ancienne sauvegarde.
+
+### The Ones We Carry
+
+L’histoire `druid_restoration` utilise le champ facultatif `party` du chapitre. Le collier prête le Félin et Lifeline. La cloche prête l’Ours et le Félin, avec Intercept gratuit une fois par tour. Ses ennemis de mêlée visent le Druide pendant l’épreuve. La plume appelle le groupe complet au feu de camp pour 4 PV. Si moins de deux compagnons survivent à la victoire, le chapitre reste à refaire et le joueur peut poursuivre son expédition.
+
+`Core/Party.lua` fixe les indices 1 à 3 pour les compagnons et 4 pour le joueur. Une carte ou un sort `target = "ally"` emploie ces indices. `Data/PartyTargets.lua` associe les préférences aux ennemis et aux actions sans modifier les fiches de base. `exp.party.dead` survit aux victoires et à la reprise puis est vidé à l’entrée dans une autre zone. Le rejeu contrôle les décès à chaque fin de combat. Les PV, états, protections et ordres en cours restent sur `combat.party`. Le champ `bond` du compagnon est consommé à sa prochaine action, y compris si Wild Hunt la déclenche. Le champ `oakWard` de la cible, compagnon ou joueur, réapplique la protection au prochain début de tour. Les deux champs sont copiés avec le combat et distingués par le simulateur. Les variantes alternées de Thick Hide et Maul utilisent `legend.alternates`. Les valeurs réduites de Lifeline ne s’appliquent qu’en Arbre. Le prêt de quête conserve ses 5 PV.
 
 ### Objets de quête (`questItem = true`)
 
@@ -111,13 +121,25 @@ Sans quête ni épique temporaire, aucun compteur : le combat est celui d'avant.
 `{ "removeItem" }` (la carte objet quitte le deck), `{ "legendary", id }` (entre au deck sauf s'il a déjà une
 légendaire).
 
+### Épreuves des nouvelles histoires
+
+`{ "trial", "story", n }` exige un compteur d’au moins n dans un combat remporté.
+Les crochets de la carte objet alimentent `c.tally.story`. Un second combat repart de zéro.
+Le chapitre suivant utilise le même compteur avec `count` et les crochets du bibelot.
+Cette fois, les victoires s’additionnent. Les objets des différents chapitres ne sont jamais actifs simultanément.
+
+`Card.transformsOf` tient compte des épiques et de la légendaire. La légendaire a priorité en cas de conflit.
+Les variantes ne sont créées qu’au chargement et gardent le palier de l’original.
+Une légendaire peut déclarer `spellOverride` pour choisir le sort hors main du combat.
+Les cartes stockées dans la sauvegarde restent les originales.
+
 ## État
 
 - Expédition : `exp.quest = { story, chapter, zone, status, node, met, progress, stage, fight, doneAct,
   doneFloor }` ; `status` : `"pending"` (personnage pas encore vu), `"active"` (objet pris), `"declined"`,
   `"done"`. `exp.legend` (légendaire de départ), `exp.unlock.quests` (copie de `meta.quests` au départ),
   `stats.temporaryUsed`. Données simples ; `Expedition.VERSION` reste 9 (champs facultatifs).
-- Compte : `meta.quests = { [histoire] = chapitres acquis }` (jamais en baisse). `Save.VERSION = 10` : migration
+- Compte : `meta.quests = { [histoire] = chapitres acquis }` (jamais en baisse). `Save.VERSION = 11`. La migration
   9 → 10 = `Save.normalize` (une méta v0.3.0 sans le champ reçoit `{}`), validée par `Save.validate`.
 - Bilan (`Meta.record` → `summary.quest = { story, chapter, status, unlocks = { cards, legendary } }`, `unlocks`
   seulement si ce chapitre vient d'être acquis).
@@ -147,9 +169,9 @@ Art (`UI/Art/warlock.lua`) : icônes des cartes et du bibelot de quête (trois �
 couleur et encre de classe, personnage `Art.npcs.gakin`, modèle `Art.enemies.doomguard`. Interface (15/12/2026,
 `docs/interface.md`, « Quêtes de classe et légendaires ») : case « Class Quest » sur la carte, rencontre habillée
 (sceau, halo, encre de la classe ; objet dans la case de la réponse), carte de quête, voie de départ sur l'accueil
-(`legend:<id>`, `Controller.start(class, key, seed, path)`), carte légendaire et jeton en combat, épique temporaire,
+(`legend:<id>`, `Controller.start(class, mode, seed, path)`), carte légendaire et jeton en combat, épique temporaire,
 réponse du feu de camp, Hollow Soulstone à trois états (`stage` 0 vide, 1 à moitié pleine, 2 pleine, sans compteur
-affiché). Reste hors de cette piste : le bilan (`summary.quest`). Ajout de lecture côté interface seulement
+affiché). Le bilan affiche le chapitre et ses récompenses (`summary.quest`). Ajout de lecture côté interface seulement
 (`UI/Controller.lua`) : `C.legendaryOpen(class, id)`.
 
 Corrigé le 15/12/2026 : la légendaire de départ est dans `exp.legend` (elle était dans `exp.path`, écrasé par la
@@ -159,7 +181,7 @@ liste des nœuds visités à l'ouverture de la carte) ; l'option externe reste `
 
 | Ch. | Zone | Objet | Résolution | Gain |
 | --- | --- | --- | --- | --- |
-| 1 | Westfall | carte Sealed Grimoire (« It opens for a warlock who wins without striking. ») ; ou la vendre +40 po | un combat gagné sans Attack jouée, le grimoire au deck | il devient **Summon Doomguard** |
+| 1 | Westfall | carte Sealed Grimoire (« It opens for one who fells an elite or a boss without striking. ») ; ou vendre le grimoire à un autre démoniste pour 40 po | un élite ou un boss vaincu sans jouer de carte Attack, le grimoire au deck | il devient **Summon Doomguard** |
 | 2 | Duskwood | bibelot Hollow Soulstone (« It fills when enemies die slowly. ») ; ou refuser | 5 puis 15 ennemis tués par un tic de DoT (combats gagnés de la même expédition) : vide → à moitié pleine → pleine | **Major Soulstone** au deck, proposable ensuite |
 | 3 | Swamp of Sorrows | carte Ritual Candles (« The circle is drawn where a fire already burns, and paid in blood. ») ; ou refuser | au feu de camp, « Draw the circle » (gain affiché « Lose 15 HP. Fight. » ; à la place du repos et de l'amélioration) : combat contre un Doomguard (élite), gagné | **Everlasting Affliction** au deck, débloquée ; les bougies partent |
 
@@ -169,26 +191,24 @@ liste des nœuds visités à l'ouverture de la carte) ; l'option externe reste `
 - **Major Soulstone** (id `major_soulstone` : `soulstone` existe déjà, Power de Demonology) : Power, coût 1,
   « Last Breath: return to 30% of max HP, +2 mana next turn. » ; +1 coût 0, +2 40 %, +3 Innate. Last Breath à
   part de Soulstone (`Combat.lastBreath(c, "major_soulstone")`) : les deux peuvent servir dans le même combat.
-- **Doomguard** (ennemi, élite, 110 PV) : cycle Cleave 13 → Cripple 6 + Demoralized 1 → Doom Bolt 18 (incantation,
-  interruptible) ; sous 50 % de ses PV, « Unbound » : Strength 3.
-- **Everlasting Affliction** (légendaire) : « Card damage is applied as DoT instead. » Tout coup de l'effet
-  `damage` d'une carte jouée sur un ennemi (Attack, Cast résolue, « to all ») est posé en DoT (`pain`) du même
-  montant au lieu d'être porté (crochet `convertHit`).
+- Le **Doomguard** a 116 PV. Mortal Cleave inflige 14 et applique Mortal Wound 2. Cripple
+  inflige 6 et applique Demoralized 1. Doom Bolt inflige 24 et applique Mortal Wound 3.
+  Le passage à mi-vie accorde Strength 3 et prépare un Doom Bolt interruptible.
+- **Everlasting Affliction** convertit les dégâts directs de chaque coup de carte en DoT.
+  La quantité posée vaut 35 % des dégâts arrondis au plus proche, avec un minimum de 1 par coup positif.
 
 ### Everlasting Affliction : cas tranchés
 
 - **Pas convertis** : démons (Imp, Infernal, Doomguard : coups `demon_attack`, sans fiche de carte), potions,
-  dégâts du sort de classe Siphon Life et tout coup sans carte (`ctx.def` absent), dégâts des Statuses.
+  effets du sort de classe Soul Tithe et tout coup sans carte (`ctx.def` absent), dégâts des Statuses.
 - **Soul Shard** : le +1 de « Apply DoT N » ne s'applique pas au DoT converti (posé par `Combat.applyStatus`
   directement), ni la Specialization Affliction ni les crochets qui modifient « Apply DoT ».
 - **Absorb et Block** : le DoT ignore l'Absorb ; le coup converti n'est jamais encaissé par un bouclier.
 - **Effets liés au coup** : « if it kills », `onHit`, `onAttackHit` (Fire and Brimstone, etc.) ne se
   déclenchent pas : aucun coup n'est porté. Les crochets qui lisent les DoT (Haunt, Malefic, etc.) marchent.
 - **Fel Hide** (moitié des dégâts reçus d'un coup) : ne réduit pas le DoT.
-- **Décroissance** : `pain` baisse de 1 par tic : un coup de N donne N + (N−1) + … dégâts au fil des tours
-  (beaucoup plus que N sur un combat long, moins sur un combat court). Un ennemi qui meurt avant de subir tout le
-  DoT perd le reste.
-- **Plusieurs coups** (« deal 4 twice ») : chaque coup ajoute son montant au DoT.
+- La valeur de `pain` diminue de 1 par tic. Un coup de 10 pose 5 et peut infliger 5 + 4 + 3 + 2 + 1
+  si la cible reste en vie sans nouvel effet. Deux coups de 4 posent chacun 2.
 
 ## Simulation
 
@@ -202,11 +222,13 @@ liste des nœuds visités à l'ouverture de la carte) ; l'option externe reste `
   « Épiques temporaires jouées » par expédition.
 - Bot (`Sim/expedition.lua`) : va vers la case (`SE.QUEST_NODE`), prend l'objet (`SE.QUEST_TAKE`), joue sans
   Attack tant que le chapitre 1 est en cours et que ses PV restent au-dessus de `SE.QUEST_GIVE_UP` (combats
-  ordinaires et élites, pas les boss : `Bots.avoid`), garde l'épique temporaire pour un élite ou un boss (sauf PV
+  d’élite et de boss : `Bots.avoid`), garde l'épique temporaire pour un élite ou un boss (sauf PV
   sous `SE.TEMP_PANIC`), trace le cercle si ses PV après le coût restent au-dessus de `SE.QUEST_CIRCLE_HP` des PV
   max. Avec la légendaire, il joue normalement (la conversion est dans le moteur).
 
-## Mesures (15/12/2026, Warlock, bot `human`, 600 campagnes, clé 0, graine 1)
+Les nouvelles mesures sont dans [Mode héroïque](heroique.md).
+
+## Mesures avant rééquilibrage (15/12/2026, Warlock, bot `human`, 600 campagnes, clé 0, graine 1)
 
 Compte neuf = `zones=0 level=1` ; « réaliste » = compte qui arrive au chapitre : chapitre 2 `zones=1 level=3
 tree=20` (5 points), chapitre 3 `zones=4 level=5 tree=50` (12 points, Specialization Affliction). Prise et

@@ -80,6 +80,34 @@ relic("vancleef_bandana", {
   },
 })
 
+-- Prises de la Confrérie. Les niveaux 1, 3 et 5 correspondent aux trois rangs de zone.
+relic("lookouts_spyglass", {
+  name = "Lookout's Spyglass", rarity = "rare", key = { zone = "westfall", level = 1 },
+  text = "Draw an extra card on turns 2 and 4.",
+  hooks = {
+    drawPerTurn = function(c, src, v) return (c.round == 2 or c.round == 4) and v + 1 or v end,
+  },
+})
+
+relic("sappers_gear", {
+  name = "Sapper's Gear", rarity = "rare", key = { zone = "westfall", level = 3 },
+  text = "Before your third card each turn, gain 2 Absorb.",
+  hooks = {
+    onCardCommitted = function(c)
+      if c.turn.played == 3 and not c.result then Combat.gainBlock(c, c.player, 2) end
+    end,
+  },
+})
+
+relic("smugglers_lantern", {
+  name = "Smuggler's Lantern", rarity = "rare", key = { zone = "westfall", level = 5 },
+  text = "On turn 3 of each combat, gain 1 extra mana and draw an extra card.",
+  hooks = {
+    maxMana = function(c, src, v) return c.round == 3 and v + 1 or v end,
+    drawPerTurn = function(c, src, v) return c.round == 3 and v + 1 or v end,
+  },
+})
+
 -- Westfall, zone 1 (tier 1) ---------------------------------------------------------
 
 relic("faction_insignia", {

@@ -301,6 +301,10 @@ Art.npcs = {
     icon = { icon = 133694, tga = "INV_Misc_Bandana_03" } },
 }
 
+-- Même modèle que le marchand itinérant, identifiant distinct pour son nom
+-- dans les deux scènes du chariot bleu et le diagnostic /slay models.
+Art.npcs.westfall_trader = ns.Util.copy(Art.npcs.defias_profiteer)
+
 -- Feu de camp (écran du feu de camp) : modèle 3D d'un feu de camp du jeu (Model:SetModel), essayé
 -- dans l'ordre comme les créatures ; repli : médaillon à l'icône du feu de camp du parcours.
 -- FileDataID et chemins confirmés par wow_model_search (liste de fichiers retail) ; leur présence dans
@@ -337,6 +341,10 @@ Art.sounds = {
   victory = "UI_ADVENTURES_ADVENTURE_SUCCESS_COMPLETE", defeat = "UI_ADVENTURES_ADVENTURE_FAILURE_COMPLETE",
   endTurn = "UI_GARRISON_MISSION_ENCOUNTER_ANIMATION_GENERIC", interrupt = "UI_GARRISON_MISSION_THREAT_COUNTERED",
   coin = "LOOT_WINDOW_COIN_SOUND", pick = "UI_ADVENTURES_ADVENTURER_SELECTED",
+  rare = "UI_GARRISON_MISSION_THREAT_COUNTERED",
+  epic = "UI_EPICLOOT_TOAST",
+  legendary = "UI_LEGENDARY_LOOT_TOAST",
+  boss = "UI_GARRISON_MISSION_ENCOUNTER_ANIMATION_GENERIC",
 }
 
 ---------------------------------------------------------------------------
@@ -437,6 +445,7 @@ Art.enemies = {
   harvest_golem   = { creature = 36, display = 367, scale = 1.2, icon = { icon = 134063 } }, -- inv_misc_gear_01
   rhahkzor        = { creature = 644, display = 14403, scale = 1.2,
                       icon = { icon = 133730, tga = "INV_Misc_Bone_HumanSkull_01" } }, -- inv_misc_bone_humanskull_01
+  defias_sapper   = { creature = 122, display = 2343, icon = { icon = "Interface\\Icons\\INV_Misc_Bomb_06", tga = "INV_Misc_Bomb_06" } },
   defias_henchman = { creature = 594, display = { 2323, 2324 }, icon = BANDANA }, -- Malfrat défias (Defias Henchman)
   vancleef        = { creature = 639, display = 2029, scale = 1.15,
                       icon = { icon = 236409, tga = "Achievement_Boss_EdwinVancleef" } }, -- Edwin VanCleef
@@ -495,6 +504,17 @@ Art.classes = {
 -- ns.ClassViews[id] = { build = f(hôte, vue), render = f(hôte, combat, vue) } (docs/classes.md).
 ns.ClassViews = ns.ClassViews or {}
 
+-- Conseil d'ouverture par classe. Les cartes montrées viennent du vrai deck de départ.
+Art.classIntro = {
+  priest = "Shield yourself before a heavy hit.\nCast SW: Pain early for lasting damage.",
+  warrior = "Build Rage with your attacks.\nSpend it on a devastating strike.",
+  rogue = "Chain attacks to earn Combo points.\nSpend them on a powerful finisher.",
+  mage = "Build Arcane Charges and time your casts.\nWeaken enemies with Frostbolt.",
+  hunter = "Build Frenzy for your pet.\nSet traps to stop incoming attacks.",
+  druid = "Your cards change your form.\nChoose which form ends the turn.",
+  warlock = "Trade health for Soul Shards.\nSpend them on Siphon Life to heal.",
+}
+
 -- Entrée d'art d'une classe (repli : Priest) et de sa ressource.
 function Art.class(id)
   return Art.classes[id] or Art.classes.priest
@@ -533,6 +553,9 @@ Art.affixes = {
 -- Bibelots et potions
 ---------------------------------------------------------------------------
 Art.relics = {
+  lookouts_spyglass = { icon = "Interface\\Icons\\INV_Misc_Spyglass_02", tga = "INV_Misc_Spyglass_02" },
+  sappers_gear = { icon = "Interface\\Icons\\INV_Misc_Gear_03", tga = "INV_Misc_Gear_03" },
+  smugglers_lantern = { icon = "Interface\\Icons\\INV_Misc_Lantern_01", tga = "INV_Misc_Lantern_01" },
   hearthstone      = { icon = 134414, tga = "INV_MISC_RUNE_01" },  -- inv_misc_rune_01
   defias_purse     = { icon = 133639, tga = "INV_Misc_Bag_10" },  -- inv_misc_bag_10
   linen_bandage    = { icon = 133671, tga = "INV_Misc_Bandage_01" },  -- inv_misc_bandage_01

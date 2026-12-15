@@ -10,6 +10,35 @@ peau) et par des instantanés des écrans (`Sim/ui_render.lua`, qui dessine dés
 Le 11/11/2026, l'habillage de la fenêtre et des écrans (hors cartes) est passé aux pièces de l'interface
 du jeu : voir « Habillage WoW » ci-dessous ; la peau « Mechanized Magic » ne vêt plus que les cartes.
 
+## Histoires, collection et annonces
+
+Les onglets Stories et Collection complètent Cards, Zones et Talents dans Progress. Les filtres et la page restent propres à la vue. La sauvegarde du compte conserve les identifiants des cartes acquises dans `meta.discovered`. Consulter un choix de butin ne révèle aucune carte. Une carte retirée du deck reste consultable. Lors du premier chargement, les decks du journal et de l’expédition en cours permettent de retrouver les anciennes découvertes. Les cartes de départ et les récompenses gagnées sont visibles d’emblée. Une variante exige sa carte de base et sa légendaire.
+
+`UI/Controller.lua` enregistre une annonce après une action réussie. En fin de combat, le bouton de poursuite libère celle de la récompense. `UI/Moments.lua` la joue une fois. Le clic sur un gain ferme le bandeau. Une action en combat coupe l’annonce du boss. Le mode rapide masque les bandeaux. Un atterrissage ferme la présentation sans la rejouer au prochain vol. Les sons récents ont un son de substitution si leur nom manque dans le client.
+
+Vérifier avec `lua5.1 Sim/tests_collection.lua` puis `luajit Sim/ui_harness.lua` qui inclut `Sim/ui_collection.lua` et `Sim/ui_moments.lua`. En jeu, tester les sons, la superposition avec les modèles 3D et la taille réelle des lettres à plusieurs échelles d’interface.
+
+## Carnet d’expédition (15/12/2026)
+
+- À l’accueil, le parchemin donne le niveau de la classe, ses PV et un conseil. Les trois cartes
+  viennent du deck de base de la classe, avant les ajouts de la voie et des talents.
+- Sur la carte, le survol d’une étape proposée éclaire les branches qu’on peut encore emprunter.
+  Le calcul part des options du contrôleur pour tenir compte des raccourcis. Il ne valide aucun déplacement.
+- Au-dessus de « End Turn », « Dmg » additionne les attaques directes affichées, coups multiples compris.
+  « Absorb » indique la protection actuelle. Le « ! » apparaît si le total atteint les PV et la protection
+  cumulés. Les effets de statut et les actions de fin de tour peuvent encore modifier le résultat.
+- À partir de sept cartes, le survol soulève davantage la carte et écarte les visuels adjacents.
+  À partir de huit, les coûts en mana et en vie sont décalés ensemble sur les cartes recouvertes.
+- Dans les talents, les points investis font avancer un repère vertical entre les paliers.
+  Les rangées ouvertes prennent la couleur de la classe.
+- À la réouverture d’une expédition en vol, à la première reprise ou après une minute de fermeture,
+  un parchemin rappelle la situation pendant 3,5 secondes. Il laisse passer les clics et disparaît
+  dès une action ou un message. La quête active est désignée par son nom, sans indice supplémentaire.
+- Le bilan indique l’or récolté, les reliques et la taille finale du deck. Un chapitre terminé ajoute
+  son titre et ses récompenses à l’écran, même en cas de défaite.
+- Vérification hors jeu avec `luajit Sim/ui_harness.lua`. En jeu, contrôler en priorité l’espace autour
+  du modèle du personnage, les coûts à dix cartes et la reprise à l’ouverture du trajet aérien.
+
 ## Classes (socle multi-classes, 12/11/2026)
 
 Contrat complet : `docs/classes.md`. Ce qui change à l'écran :
@@ -18,7 +47,7 @@ Contrat complet : `docs/classes.md`. Ce qui change à l'écran :
   jouable (`ns.Classes`, ordre `order`), sans texte, en une rangée centrée et régulière : icône de la
   classe (`Art.class(id)`, celle du portrait de repli : `ClassIcon_*` du pack d'icônes, `Media/Icons`)
   dans le grand anneau doré, 64 unités, pas de 92 (réduits au-delà de cinq classes pour tenir dans
-  520 unités). Choisie : halo doré tenu, icône et anneau pleins, son nom seul en or sous son icône ;
+  520 unités). Choisie : halo doré tenu, icône et anneau pleins, son nom centré sous la rangée dans sa couleur,
   les autres assombries, éclairées au survol (`W.hoverable`, halo créé d'avance). Nom, PV et cartes,
   niveau de classe dans l'infobulle (« Click: play this class. » si elle n'est pas choisie). Un clic choisit
   la classe ; le départ reste le bouton « Start expedition » (Entrée). Harnais : U4, U35 (2, 5, 9 classes).
@@ -284,19 +313,11 @@ Règles : `docs/zones.md` et `docs/expedition.md` (« Campagne continue »). Rem
 l'accueil (13/11/2026). La Ligue des explorateurs a disparu de tous les écrans ; ce qui en parle plus haut est
 historique.
 
-- **Accueil** (`Start`) : panneau monté à y 44 et allongé à 392. Sous la rangée des classes, libellé
-  « Campaign » et sept plaques rouges (`W.button`, 126 × 34, 4 puis 3 par rangée, centrées) dans l'ordre de la
-  campagne, **affichées, jamais choisies** (toute expédition part de Westfall) : nom de la zone, dessous en
-  petit « Beaten » (vert : boss battu par la classe), « Reached » (atteinte) ou « Not reached » (plaque
-  éteinte : pièce désaturée, libellé gris) ; la plus loin atteinte au liseré d'or (`SetSelected`) ; aucune
-  plaque ne s'allume au survol ni ne réagit au clic (`active = false`, pas de `OnClick`) ; infobulle = nom et
-  état (« Boss defeated by the Priest, best key +1. », « Reached by the Priest, boss not yet defeated. »,
-  « Not yet reached by the Priest. »). Puis « Mythic Keystone » : les clés de la classe (une clé vaut pour
-  toute l'expédition ; raison « Defeat Nefarian at +1 to unlock key +2. »). Sous le panneau, la note : la
-  campagne de la classe (« Farthest: Duskwood (2/7) · bosses defeated: 1 of 7 », ou « From Westfall to
-  Blackrock Mountain. ») puis la dernière expédition. « Start expedition » (option `go`, texte « Westfall »).
-  Options `zone:<id>` (`info = true`, `status` = `won` / `reached` / `ahead` / `later`, `farthest`) ;
-  contrôleur : `C.startInfo()` → `{ class, zone = Westfall, key, keyMax }`, `C.zoneStatus`, `step.campaign`.
+- L’accueil regroupe la classe, la légendaire éventuelle, la difficulté et le départ.
+  Seules les alertes de sauvegarde et la notification de migration des talents apparaissent sous
+  le panneau. Le journal reste accessible dans « Progress → Log ». La campagne commence toujours à Westfall.
+  Les boutons « Normal » et « Heroic » permettent de choisir la difficulté. Le fond passe à la nuit en héroïque.
+  Le contrôleur vérifie l’accès avec `Meta.heroicOpen`. Voir [Mode héroïque](heroique.md).
 - **Entre deux zones** (écran `Transit`, étape `transit`, phase `transit` de l'expédition) : après la récompense
   du boss. Décor de la zone suivante (la zone de l'expédition est déjà la nouvelle : `Controller.scene()`),
   héros, panneau d'ardoise (`W.dialog`, x 280, y 70, 560 × 250) : nom de la zone en grand (28, or), sept
@@ -307,13 +328,11 @@ historique.
   option `continue`) ; l'abandon reste au menu. Le bandeau montre « Duskwood · 2/7 », sans pastilles d'étape.
 - **Carte et bandeau** : la zone en cours et sa place dans la campagne, « Duskwood · 2/7 »
   (`Expedition.campaignName`, `runInfo().act`, titre de l'étape `map`).
-- **Écran Progress** : onglet « Zones » : sept colonnes (nom en or, état « Beaten » vert / « Reached » /
-  « Not reached » / « Coming later » gris, « Best key +1 » = meilleure clé où la classe a battu ce boss), la
-  carte de zone de la classe à 0,9 (vraie carte débloquée, sinon dos de carte grisé, infobulle « Win Duskwood
-  to unlock » seule), trois cases de bibelots de clé +1 / +3 / +5 (infobulle « Win Westfall +3 to unlock »
-  seule : battre le boss de Westfall à +3). Contrôleur : `step.tab`, `step.zones` (`C.zoneRows`).
+- Dans « Progress → Zones », le nombre de boss vaincus et la zone la plus avancée concernent
+  la classe sélectionnée. Les sept colonnes indiquent l’état de chaque zone, les victoires héroïques, la carte
+  et trois rangs de bibelots. Les infobulles précisent le nombre de victoires encore nécessaires.
 - **Journal** (« Log ») : une barre (niveau de la classe ; détail « Bosses defeated: 1 of 7 · farthest:
-  Duskwood · 3 expedition(s), 0 victory(ies) », puis le titre) ; lignes « date · Priest +0 · defeat ·
+  Duskwood · 3 expedition(s), 0 victory(ies) », puis le titre) ; lignes « date · Priest (Heroic) · defeat ·
   Duskwood (2/7) stage 3 · 1 boss · +70 experience » (zone atteinte, boss battus ; les entrées d'avant la
   campagne continue gardent leur zone seule).
 - **Bilan** : jusqu'où le joueur est allé : « Nefarian has fallen: the 7 zones are crossed. … » (victoire), sinon
@@ -321,13 +340,13 @@ historique.
   Duskwood (2/7). » avant sa première étape), puis « Zones beaten: Westfall (1 of 7). » (ou « No zone
   beaten. ») ; étapes, élites, boss ; expérience de toute l'expédition, montée de niveau ; déblocages des boss
   battus, **regroupés** (une expédition peut en battre sept) : « First bosses defeated with the Priest:
-  Duskwood, Wetlands. », « Mythic Keystone +2 unlocked. » (Nefarian) ; les épiques, cartes, bibelots et le
+  Duskwood, Wetlands. », « Heroic difficulty unlocked for all classes! » (première légendaire) ; les épiques, cartes, bibelots et le
   commun du compte sont montrés dans la vitrine (15/11/2026 : plus de « New epic card(s) », « New relic(s) »,
   « First … bosses on this account: 16 neutral cards… » en texte ; voir « Déblocages montrés, plus décrits »).
 - Harnais : U6 (le boss de Westfall mène à l'écran entre deux zones : textes, soin, épique débloquée tout de
   suite dans la méta, bandeau, décor de Duskwood, rechargement sur cet écran, « Continue », carte de Duskwood,
   puis abandon), U7 (bilan : jusqu'où, Westfall battue, déblocages ; journal), section **UZ** réécrite
-  (accueil : sept plaques non cliquables, états, infobulles, la plus loin ; écran entre deux zones ; bilans :
+  (accueil sans historique, progression des sept zones par classe ; écran entre deux zones ; bilans :
   chute à Duskwood, +1 avec bibelot de clé, victoire complète regroupée et clé +2 ; onglet Zones ; Mage sans
   rien ; reprise v4) ; les sections de zone amènent l'expédition dans leur zone par `T.toZone(zone)`
   (`Expedition.enterZone`, écran entre deux zones, « Continue »). Aperçus : `accueil-zones`,
@@ -509,6 +528,14 @@ disposition : du texte et des jetons de plus dans les éléments existants.
 
 ## Quêtes de classe et légendaires (15/12/2026)
 
+Le médaillon débloqué indique le passif, le sort associé, son coût et son effet. Le choix
+actualise les exemples du deck et la présentation de la classe. En combat, le bouton utilise
+`c.spell`. La fiche fournit un résumé de carte et, si nécessaire, une règle complète pour
+l’infobulle via `spellRule`. L’aperçu sous le bouton provient de `preview(c)` ou de la vue de
+classe. Les sorts ciblés utilisent la dernière cible sélectionnée encore vivante. Les dégâts
+de zone affichés par Ice Fracture et Venom Burst sont des totaux de base, détaillés par
+ennemi au survol. Implosion indique les dégâts par ennemi et le gain du prochain diablotin.
+
 Règles et API de lecture : `docs/quetes.md`. Maquettes validées par le joueur : `build/maquette-quete/` (carte-A,
 rencontre-B, carte-quete-B, path-B2, legendaire-B2b ; scènes `scene_*.lua`). Exigence répétée : un signe distinctif
 net, **aucun texte explicatif, aucun compteur ni suivi de quête** ; la quête se devine par le texte de l'objet.
@@ -518,8 +545,7 @@ posées dans `UI/Art/<classe>.lua`) ; aucun nom de classe, de PNJ ni d'objet dan
 
 - **Case de la carte** (`paintNode`, genre `quest`) : taille d'élite (54), icône de la classe, anneau `ring_small`
   désaturé et teinté de la couleur de classe ×1,15, halo `glow_round` de la couleur de classe (0,95 accessible, 0,6
-  sinon) ; **garde sa couleur hors de portée** (icône jamais grisée, 0,9 d'alpha) ; franchie : grisée comme les
-  autres. Infobulle : le nom du genre (« Class Quest »), comme les autres cases.
+  si elle reste joignable). Une branche définitivement écartée ou déjà parcourue est grisée. Infobulle : le nom du genre (« Class Quest »), comme les autres cases.
 - **Rencontre** (`bubble`, `step.questClass` posé par `eventStep` si `ns.Quest.isQuestEvent`) : halo de la couleur
   de classe autour du parchemin (`W.classGlow` : deux couches de `nine_glow`, coin 34, débord 15), sceau de classe
   (`W.classSeal`, médaillon 46, anneau ×1,3, halo) à cheval sur le bord haut, titre à l'encre de la classe, 12 plus
@@ -531,11 +557,11 @@ posées dans `UI/Art/<classe>.lua`) ; aucun nom de classe, de PNJ ni d'objet dan
   identique pour toutes les classes (main, panneau du deck, grilles).
 - **Voie de départ** (accueil, maquette path-B2) : options `legend:none` puis `legend:<id>` (groupe `path`, une par
   histoire de la classe qui a une légendaire : `ns.Quest.legendaries`) ; médaillons ronds 32 au pas 44 sous le nom de
-  la classe (`UI.START.path`), sans titre ; tout le reste descend de 50 et le panneau grandit de 6 **seulement si la
-  classe a une légendaire écrite** (les autres classes : accueil inchangé). Anneau vide = aucune ; débloquée : icône
+  la classe (`UI.START.path`), sans titre. Si la classe a une légendaire, la difficulté et le départ
+  descendent de 50 unités. Le panneau grandit de 50 unités. Anneau vide = aucune ; débloquée : icône
   en couleur ; choisie : halo orange, anneau orangé ; verrouillée : son icône désaturée à 0,5, anneau gris 0,55, ni
-  clic ni surbrillance, infobulle « Locked » seule (débloquée : le nom de la légendaire). Choix gardé par classe
-  (`C.ui.paths`, session, comme la clé), revérifié par `C.legendaryOpen`, envoyé par `C.start(class, key, seed,
+  clic ni surbrillance, infobulle « Locked » seule (débloquée, nom, règle de la légendaire et sort). Choix gardé par classe
+  (`C.ui.paths`, session), revérifié par `C.legendaryOpen`, envoyé par `C.start(class, mode, seed,
   path)` → `Save.start` → `Meta.expeditionOpts`.
 - **Légendaire** (`rarity = "legendary"`) : ruban, languette et corps orange (`card_ribbon_legendary`,
   `card_cost_legendary`, `card_body_legendary` par `Art.cardBody`), aura `W.LEGENDARY_COLOR` (#ff8000, 0,85), gemme
@@ -1858,7 +1884,7 @@ cadre teint à la rareté), 3 fioles (potions), « Menu » (options), fermeture.
 
 | Phase / vue | Écran | Contenu |
 | --- | --- | --- |
-| aucune expédition | **Accueil** (`start`) | décor voilé, héros ; parchemin : titre, classes (icônes), la campagne (sept plaques non cliquables : boss battu, atteinte, pas atteinte ; « Campagne continue »), clé +0…+5 de la classe (verrouillées sombres ; infobulle = affixes et raison), icônes d'affixes de la clé choisie ; plateau : « Progress », dernière expédition et avertissements de sauvegarde, « Partir en expédition » |
+| aucune expédition | **Accueil** (`start`) | Héros, niveau, cartes de départ et accès à « Progress ». Le panneau regroupe les classes, la légendaire éventuelle, la difficulté et le bouton de départ. |
 | `start` | **Rencontre** (`choice`) | bibelot au choix (zone 3 gagnée par le compte) : bulle, une plaque par bibelot (icône, nom, effet), « Partir sans bibelot » |
 | `map` | **Parcours** | parchemin sans décor ; étapes en symboles (icône du type dans un disque, « ? » pour une rencontre) ; accessibles : halo doré, couleur du type ; franchies : disque rouge coché ; position actuelle : plus grande, bord doré, anneau crème ; à venir : disque beige, icône ternie (élite : bord violet) ; boss : losange rouge « Boss », icône du boss de la zone (`Art.ui.mapBoss.<zone>`, repli VanCleef) et nom du boss ; chemin parcouru en trait rouge plein, départs possibles en pointillés dorés, le reste en pointillés bruns. Aucune légende ; infobulle = nom du type |
 | `combat` | **Combat** | voir plus bas |

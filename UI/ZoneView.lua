@@ -32,6 +32,105 @@ Art.intentParts = Art.intentParts or {}
 local ZV = {}
 ns.ZoneView = ZV
 
+function ZV.wardTitle(zone, bossId)
+  local m = ns.Mythic
+  local title = ("Dread Ward   ·   %d Absorb\nBoss %d%% HP   ·   Elites %d%% HP"):format(
+    m.shield(zone), m.bossHealth(zone, bossId), m.elite)
+  local damage = m.damage[bossId]
+  if damage then title = title .. ("\nBoss attacks deal %d%% damage"):format(damage) end
+  return title
+end
+
+-- Même projection que la bulle d'intention, avant les défenses du joueur.
+local function echoHit(c, e)
+  return ns.Combat.calcDamage(c, e, c.player, ns.Heroic.shadowHit(c, e))
+end
+
+local function mirrorLine(c, e, mirror)
+  if mirror.action and mirror.action[1] == "attack" then
+    return "Strike " .. ns.Combat.calcDamage(c, e, c.player, mirror.action[2])
+  end
+  return mirror.line
+end
+
+-- Le bandeau prévient avant la carte qui provoque une réaction. L'infobulle
+-- du boss garde le détail même quand les compteurs d'une zone sont présents.
+function ZV.heroicLine(c, rule)
+  local z = c.zs and c.zs.heroic
+  if not z then return end
+  local e = ns.Combat.enemyByUid(c, z.uid)
+  if not e or e.dead or c.result then return end
+  local label = "|cffffa020" .. rule.name .. "|r"
+  if (e.st.stunned or 0) > 0 then return label .. " · Stunned" end
+  if rule.boss == "hollowroot" then
+    return label .. " · " .. ns.Swamp.asleepAllies(c, e) .. " asleep"
+  end
+  if rule.boss == "ashenwing" then
+    local suffix = e.mem.phase == 2 and "Strike" or e.mem.phase == 1 and "Nest" or "Shell"
+    label = "|cffffa020Ash Tide · " .. suffix .. "|r"
+  end
+  if rule.boss == "vancleef" and z.disarmed then return label .. " · Disarmed" end
+  if rule.boss == "morbent_fel" and not e.st.unholy_shield then return label .. " · Shield down" end
+  if rule.boss == "nekrosh" then
+    local n = #ns.Combat.aliveEnemies(c) - 1
+    return label .. (n == 0 and " · Alone" or " · +" .. 5 * n .. " Absorb")
+  end
+  if rule.boss == "jindo" and z.offering == c.round then return label .. " · Accepted" end
+  if rule.boss == "somnus" then
+    if not ns.Swamp.asleep(e) then return label .. " · Awake" end
+    if z.dream == c.round then return label .. " · Safe" end
+  end
+  if rule.boss == "grark_lorkrub" and z.doused == c.round then
+    return label .. " · Safe " .. c.turn.played % rule.every .. "/" .. rule.every
+  end
+  if rule.boss == "nefarian" then
+    local mirror = ns.Heroic.mirror(c, e)
+    if mirror then
+      local effect = mirrorLine(c, e, mirror)
+      if z.echo == c.round then effect = "Spent"
+      elseif mirror.action and mirror.action[1] == "summon" then
+        for _, unit in ipairs(c.enemies) do
+          if not unit.dead and unit.id == mirror.action[2] then effect = "Bone alive" break end
+        end
+      end
+      local name = mirror.heal and "First heal" or "Spell Mirror"
+      return "|cffffa020" .. name .. "|r · " .. effect
+    end
+    if z.echo == c.round then return label .. " · Spent" end
+    label = "|cffffa020Echo " .. echoHit(c, e) .. "|r"
+    if z.last then return label .. " · |cffff7060Last: " .. z.last .. "|r" end
+  end
+  if not rule.every then return label end
+  local n = ns.Heroic.count(c, rule)
+  if rule.repeatable then n = n % rule.every end
+  if n >= rule.every then return label .. " · Spent" end
+  if rule.safe and rule.safe(c, e, z) then return label .. " · Safe " .. n .. "/" .. rule.every end
+  local ink = n + 1 == rule.every and "|cffff7060" or "|cffffffff"
+  return label .. " · " .. ink .. (rule.cardType == "attack" and "Attacks " or rule.cardType and "Skills " or "Cards ") .. n .. "/" .. rule.every .. "|r"
+end
+
+ns.ZoneViews.heroic = {
+  enemyInfo = function(c, e)
+    local rule = ns.Heroic.rule(c.zone, e.id)
+    if not rule or rule.boss ~= e.id then return end
+    local info = { name = ns.Meta.modeName(c.zs.mythic and "mythic" or "heroic") .. " · " .. rule.name, text = rule.text }
+    if e.id == "nefarian" then
+      local mirror = ns.Heroic.mirror(c, e)
+      if mirror and mirror.heal then
+        info.lines = { { "Your first direct heal each turn drains 7 HP from you to Nefarian, even at full health.", "watchText" } }
+      elseif mirror then
+        local response = mirror.action[1] == "summon" and "Raise a Bone Construct if none is alive" or mirrorLine(c, e, mirror)
+        info.lines = { { ns.Card.def(c.spell).name .. " → " .. response .. " once per turn.", "watchText" } }
+      elseif e.mem.phase == 2 then
+        info.lines = { { "Echo now deals " .. echoHit(c, e) .. " before your defenses.", "watchText" } }
+      elseif not c.legendary then
+        info.lines = { { "No legendary equipped. Shadow Echo stays active when he lands.", "watchText" } }
+      end
+    end
+    return { info }
+  end,
+}
+
 -- Vues de zone actives pour un combat (sa zone, puis les zones dont les règles y sont actives).
 function ZV.active(c)
   local list, seen = {}, {}

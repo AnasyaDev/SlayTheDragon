@@ -18,8 +18,28 @@ return function(ns)
   -- (sweep=cards) : à peu près 5 + écart de victoires / 2.
   -- Les notes vivent dans la définition de chaque classe (classDef.bot.rating) ; réunies ici.
   Run.RATING = {}
-  for _, cd in pairs(ns.Classes) do
-    for id, r in pairs(cd.bot and cd.bot.rating or {}) do Run.RATING[id] = r end
+  local rareMedian = {}
+  for class, cd in pairs(ns.Classes) do
+    local grades = {}
+    for id, r in pairs(cd.bot and cd.bot.rating or {}) do
+      Run.RATING[id] = r
+      local d = ns.Cards[id]
+      if d and d.class == class and d.rarity == "rare" and not d.questUnlock and not d.variant then
+        grades[#grades + 1] = r
+      end
+    end
+    -- Chaque classe a sa propre échelle. Les rares de chapitre sans mesure héritent
+    -- de la médiane des autres rares de leur classe, calculée avant toute attribution.
+    local n = #grades
+    if n > 0 then
+      table.sort(grades)
+      rareMedian[class] = (grades[math.floor((n + 1) / 2)] + grades[math.floor(n / 2) + 1]) / 2
+    end
+  end
+  for id, d in pairs(ns.Cards) do
+    if d.rarity == "rare" and d.questUnlock and not d.variant and not Run.RATING[id] then
+      Run.RATING[id] = rareMedian[d.class]
+    end
   end
   -- cartes neutres (Data/Neutral.lua) : marchand et rencontres
   for id, r in pairs(ns.NeutralBot and ns.NeutralBot.rating or {}) do Run.RATING[id] = r end

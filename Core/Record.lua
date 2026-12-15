@@ -7,7 +7,7 @@
 -- db.records = { rec, … } (au plus Record.MAX, l'expédition en cours comprise, la plus ancienne retirée) :
 --   rec = { fmt, addon (version de l'addon, fournie par l'interface), date (début, fournie par l'interface),
 --           ev (Expedition.VERSION), live (true tant que c'est db.current), seed, class, key,
---           start = { options de Expedition.new : seed, class, zone, key, unlocks, flags, path, quest },
+--           start = { options de Expedition.new : seed, class, zone, mode, key, unlocks, flags, path, quest },
 --           a = { actions encodées }, cp = { points de contrôle }, result, ended (date de fin) }
 -- Action encodée : chaîne « verbe arg arg » (nil = « _ »), préfixe « ! » si Expedition.act l'a refusée ; une
 -- action qui ne s'écrit pas ainsi (chaîne avec espace…) est gardée telle quelle (copie de la table).
@@ -84,10 +84,18 @@ end
 
 -- Empreinte de l'expédition (point de contrôle).
 function R.mark(exp)
-  return { hp = exp.hp, mhp = exp.maxHp, gold = exp.gold, deck = #exp.deck, zone = exp.zone, floor = exp.floor }
+  local team = exp.party
+  local line
+  if team then
+    line = ""
+    for i = 1, 3 do
+      line = line .. (not team.members[i] and "-" or team.dead[i] and "x" or "o")
+    end
+  end
+  return { hp = exp.hp, mhp = exp.maxHp, gold = exp.gold, deck = #exp.deck, zone = exp.zone, floor = exp.floor, party = line }
 end
 
-R.MARK_KEYS = { "hp", "mhp", "gold", "deck", "zone", "floor" }
+R.MARK_KEYS = { "hp", "mhp", "gold", "deck", "zone", "floor", "party" }
 
 -- Applique une action ; renvoie ok, raison, point de contrôle (combat conclu ou expédition finie) ou nil.
 function R.step(exp, a)
@@ -122,12 +130,13 @@ function R.begin(db, exp, xopts, info)
   for i = 1, #list do if type(list[i]) == "table" then list[i].live = nil end end
   while #list >= R.MAX do table.remove(list, 1) end
   info = info or {}
-  local start = {}
-  for _, k in ipairs({ "seed", "class", "zone", "lastZone", "key", "unlocks", "flags", "epic", "path", "quest" }) do
+  local start = { bosses = exp.bosses, journeys = exp.journeys, roads = exp.roads,
+    weatherStories = exp.weatherStories }
+  for _, k in ipairs({ "seed", "class", "zone", "lastZone", "key", "mode", "unlocks", "flags", "epic", "path", "quest" }) do
     if xopts[k] ~= nil then start[k] = U.copy(xopts[k]) end
   end
   local rec = { fmt = R.FORMAT, addon = info.addon, date = info.date, ev = ns.Expedition.VERSION, live = true,
-    seed = exp.seed, class = exp.class, key = exp.key, start = start, a = {}, cp = {} }
+    seed = exp.seed, class = exp.class, key = exp.key, mode = exp.mode, start = start, a = {}, cp = {} }
   list[#list + 1] = rec
   return rec
 end
@@ -191,6 +200,11 @@ end
 -- Nouvelle expédition depuis les options de départ enregistrées (extra : quiet, stats).
 function R.newExp(rec, extra)
   local o = U.copy(rec.start)
+  -- Le tirage des événements doit conserver la réserve de la partie enregistrée.
+  o.journeys = o.journeys == true
+  o.roads = o.roads == true
+  o.weatherStories = o.weatherStories == true
+  o.bosses = o.bosses or "classic"
   extra = extra or {}
   o.quiet, o.stats = extra.quiet and true or false, extra.stats
   return ns.Expedition.new(o)

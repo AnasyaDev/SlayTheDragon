@@ -9,7 +9,7 @@ if not CreateFrame then return end -- hors du jeu (Sim/load.lua) : pas d'interfa
 
 local W, Art, UI, Controller, Combat, Card, Scene = ns.Widgets, ns.Art, ns.UI, ns.Controller, ns.Combat, ns.Card,
   ns.Scene
-local C = Art.C
+local C, Group = Art.C, ns.PartyView
 local at = Scene.at
 local max, min, abs, floor = math.max, math.min, math.abs, math.floor
 
@@ -446,6 +446,9 @@ local function spellButton(self, parent, level)
   b.value = W.label(b, "heavy", 17, C.healGreen, "OVERLAY")
   b.value:SetPoint("TOP", b, "BOTTOM", 0, 1)
   b.value:SetWordWrap(false)
+  b.forecast = W.label(b, "bold", 12, C.costText, "OVERLAY")
+  b.forecast:SetPoint("TOP", b, "BOTTOM", 0, -18)
+  b.forecast:SetWordWrap(false)
   W.hoverable(b, { paint = function(f, h) f.light:SetAlpha(W.LIGHT_ADD * 1.5 * h) end })
   b:SetScript("OnClick", function(_, button) V:CastSpell(button) end)
   W.tooltip(b, function(tt) V.fillSpellTooltip(tt) end, "ANCHOR_RIGHT")
@@ -720,6 +723,42 @@ function V:Build(parent)
   at(self.endTurn, parent, 852, 520, 168, 50)
   self.endTurn:SetFrameLevel(hz:GetFrameLevel() + 2)
 
+  -- Les sommes viennent des intentions visibles, sans simuler le prochain tour.
+  local threat = CreateFrame("Frame", nil, parent)
+  self.threat = threat
+  at(threat, parent, 854, 490, 164, 29)
+  threat:SetFrameLevel(hz:GetFrameLevel() + 2)
+  threat:EnableMouse(true)
+  threat.hits = W.label(threat, "bold", 14, C.attackText)
+  threat.hits:SetPoint("CENTER", -40, 0)
+  threat.guard = W.label(threat, "bold", 14, C.defendText)
+  threat.guard:SetPoint("CENTER", 40, 0)
+  W.tooltip(threat, function(tt, b)
+    tt:AddLine(self.c and self.c.party and "Attacks on you" or "Enemy attacks", 1, 0.82, 0)
+    tt:AddLine(b.total .. " damage shown before defenses. You have " .. b.block .. " Absorb.", 1, 1, 1, true)
+    tt:AddLine("Only direct attacks are counted. Status effects, interrupts and end-of-turn abilities can change the outcome.",
+      0.78, 0.81, 0.88, true)
+  end, "ANCHOR_TOP")
+  -- Directement sous le bouton de fin de tour, à l'écart des recharges.
+  local ward = CreateFrame("Frame", nil, threat)
+  threat.ward = ward
+  ward:SetSize(170, 29)
+  ward:SetPoint("TOP", self.endTurn, "BOTTOM", 0, -2)
+  ward:EnableMouse(true)
+  ward.label = W.label(ward, "bold", 14, C.text)
+  ward.label:SetPoint("CENTER")
+  W.tooltip(ward, function(tt)
+    local c = self.c
+    if not c then return end
+    local e = ns.Mythic.target(c)
+    tt:AddLine("Dread Ward", 0.84, 0.6, 1)
+    if e then tt:AddLine(Combat.enemyName(e) .. "  ·  " .. e.block .. " Absorb", 1, 0.6, 0.4) end
+    tt:AddLine(ns.Mythic.text, 1, 1, 1, true)
+    tt:AddLine("This zone: " .. ns.Mythic.shield(c.zone) .. " Absorb.", 0.82, 0.8, 0.94)
+  end, "ANCHOR_TOP")
+  ward:Hide()
+  threat:Hide()
+
   -- Main -----------------------------------------------------------------------------
   self.cards = {}
   for i = 1, Combat.HAND_MAX do
@@ -731,8 +770,8 @@ function V:Build(parent)
     card:SetScript("OnDragStop", function(f) V:StopDrag(f) end)
     -- Survol piloté par l'écran (la carte sélectionnée reste levée).
     card._hoverManual = true
-    card.onEnterExtra = function(f) f.hover = true V:PlaceCard(f) end
-    card.onLeaveExtra = function(f) f.hover = false V:PlaceCard(f) end
+    card.onEnterExtra = function(f) f.hover = true V:PlaceCard(f) V:Spread(f.index) end
+    card.onLeaveExtra = function(f) f.hover = false V:PlaceCard(f) V:Spread(nil) end
     card:Hide()
     self.cards[i] = card
   end
@@ -829,6 +868,16 @@ function V.fillIntentTooltip(tt, e)
   if not c or not e or e.dead then return end
   local info = Combat.intentInfo(c, e)
   local mv = ns.Combat.moveOf(e.id, e.intent)
+  local rule = c.zs and c.zs.heroic and ns.Heroic.rule(c.zone, e.id)
+  if rule and rule.boss == e.id then
+    tt:AddLine(ns.Meta.modeName(c.zs.mythic and "mythic" or "heroic") .. " · " .. rule.name, 1, 0.55, 0.15)
+    tt:AddLine(rule.text, 1, 1, 1, true)
+    tt:AddLine("Cards played this turn: " .. c.turn.played, 0.85, 0.8, 0.7)
+  end
+  if ns.Mythic.target(c) == e then
+    tt:AddLine("Dread Ward  ·  " .. e.block .. " Absorb", 0.84, 0.6, 1)
+    tt:AddLine(ns.Mythic.text, 1, 1, 1, true)
+  end
   -- intention remplacée par une zone (dormeur) : son infobulle d'abord
   local over = ns.ZoneView.first(c, "intent", e)
   if over then
@@ -838,15 +887,18 @@ function V.fillIntentTooltip(tt, e)
   if not over or over.showMove then
     tt:AddLine(info.name or e.intent, 1, 0.82, 0)
     tt:AddLine(Art.intentName[info.kind] or info.kind or "", 0.7, 0.7, 0.7)
+    if c.party then Group.intentTip(V, tt, e) end
     if info.stunned then tt:AddLine("Stunned: loses its next turn.", 0.4, 0.9, 1, true) end
     if info.interrupted then tt:AddLine("Spell interrupted: it won't go off.", 0.4, 0.9, 1, true) end
     if mv.text then tt:AddLine(mv.text, 1, 1, 1, true) end
     for i = 1, #mv.actions do
       local a = mv.actions[i]
       if a[1] == "attack" then
-        local times = a.times or 1
-        tt:AddLine("Attack: " .. Combat.calcDamage(c, e, c.player, Combat.enemyBase(c, e, a))
-          .. (times > 1 and (" × " .. times) or "") .. " damage.", 1, 0.5, 0.5, true)
+        if not c.party then
+          local times = a.times or 1
+          tt:AddLine("Attack: " .. Combat.calcDamage(c, e, c.player, Combat.enemyBase(c, e, a))
+            .. (times > 1 and (" × " .. times) or "") .. " damage.", 1, 0.5, 0.5, true)
+        end
         if a.interrupts then tt:AddLine("Interrupts your cast.", 1, 0.5, 0.5, true) end
       else
         local line = actionLine(c, e, a)
@@ -911,7 +963,7 @@ function V:Show(step)
     self.c = c
     self.selected = nil
     self.potionSlot = nil
-    self.aimTarget = nil
+    self.aimTarget, self.allySpell, self.trapSpell = nil, nil, nil
     self.queue = {}
     self.playing = false
     self.frozen = false
@@ -937,6 +989,8 @@ function V:Show(step)
 end
 
 function V:OnHide()
+  local burst = self.spellBtn.burst
+  if burst then W.cancel(burst, "cast") burst:Hide() end
   self.queue = {}
   self.playing = false
   self.frozen = false
@@ -1066,12 +1120,13 @@ local function intentDisplay(c, e)
   if info.stunned then return Art.intents.stunned, "Stunned", "defend" end
   if info.interrupted then return Art.intents.interrupted, "Interrupted", "defend" end
   local mv = ns.Combat.moveOf(e.id, e.intent)
-  local parts = {}
+  local parts, total = {}, 0
   for i = 1, #mv.actions do
     local a = mv.actions[i]
     if a[1] == "attack" then
       local times = a.times or 1
       local dmg = Combat.calcDamage(c, e, c.player, Combat.enemyBase(c, e, a))
+      total = total + dmg * times
       parts[#parts + 1] = dmg .. (times > 1 and ("×" .. times) or "")
     elseif a[1] == "block" or a[1] == "block_ally" or a[1] == "block_allies" or a[1] == "block_boss" then
       parts[#parts + 1] = (#parts > 0 and "+" or "") .. a[2]
@@ -1087,7 +1142,7 @@ local function intentDisplay(c, e)
   local text = table.concat(parts, " ")
   if info.kind == "watch" then text = "Watch" end
   local entry = Art.intents[info.kind] or Art.intents.attack
-  return entry, text, entry.color, nil, #mv.actions > 1
+  return entry, text, entry.color, nil, #mv.actions > 1, total
 end
 
 -- Intention suivante imposée (ouverture d'un dormeur, d'une phase) : « On waking: Death Roll 20 », ou nil.
@@ -1134,12 +1189,19 @@ function V:RenderIntent(s, e)
   local c = self.c
   local b = s.intent
   b.enemy = e
+  b.damage = 0
   if e.dead or c.result then
     b:Hide()
     b.full, b.nextText = nil, nil
     return
   end
-  local entry, text, color, key, extra = intentDisplay(c, e)
+  local entry, text, color, key, extra, damage = intentDisplay(c, e)
+  local original = entry
+  if c.party then
+    entry, text, key, damage = Group.intent(self, s.enemyIndex, entry, text, key, damage)
+  end
+  Group.castBadge(b, original, c.party and original ~= entry and Combat.intentInfo(c, e).cast)
+  b.damage = damage or 0
   W.setIcon(b.icon, entry, key or ("intent:" .. tostring(Combat.intentInfo(c, e).kind)))
   b:SetColor(C[(color or "attack") .. "Text"] or C.attackText)
   b.full = text
@@ -1407,6 +1469,10 @@ function V:RenderEnemies(full)
       s.hp:Set(e.hp, e.maxHp)
       s.block:Set(e.block, e.maxHp)
       s.stList = (e.dead and not s.dying) and {} or W.unitStatuses(e)
+      if c.legendary and not e.dead then
+        local mark = Art.legendMark(c, e)
+        if mark then table.insert(s.stList, 1, mark) end
+      end
       -- ligne calculée pour cet ennemi dans l'infobulle d'un état (ns.ClassViews[classe].statusNow(c, e, id) :
       -- prochain tic sous Malefic du Warlock) ; rien d'écrit sur la scène
       local cvs = ns.ClassViews and ns.ClassViews[c.class or "priest"]
@@ -1419,7 +1485,34 @@ function V:RenderEnemies(full)
     if not self.frozen or e.dead then self:RenderIntent(s, e) end
     self:RenderEnemyInfo(s, e)
   end
+  if full and not c.result then self:RenderThreat() else self.threat:Hide() end
   self:RenderTargets()
+end
+
+function V:RenderThreat()
+  local t, c = self.threat, self.c
+  local total = 0
+  for _, slot in pairs(self.slotOf) do total = total + (slot.intent.damage or 0) end
+  t.total, t.block = total, c.player.block or 0
+  local risk = total >= t.block + c.player.hp
+  if self.partyForecast then risk = self.partyForecast.hp[4] <= 0 end
+  local ink = risk and C.badText or total > t.block and C.attackText or C.healText
+  t.hits:SetText((risk and "! " or "") .. "Dmg " .. total)
+  t.hits:SetTextColor(ink[1], ink[2], ink[3])
+  t.guard:SetText("Absorb " .. t.block)
+  local z = c.zs and c.zs.mythic
+  t.ward:SetShown(z ~= nil)
+  if z then
+    local e = ns.Mythic.target(c)
+    local label = "|cffdfafffWard on turn " .. (c.round + ns.Mythic.interval - c.round % ns.Mythic.interval) .. "|r"
+    if e then
+      label = "|cffff8466Break " .. e.block .. " or lose " .. ns.Mythic.loss .. " HP|r"
+    elseif z.uid then
+      label = "|cff80ef99Ward broken|r"
+    end
+    t.ward.label:SetText(label)
+  end
+  t:Show()
 end
 
 function V:SelectedInfo()
@@ -1447,13 +1540,15 @@ end
 function V:RenderTargets()
   if not self.c then return end
   local info = self:SelectedInfo()
-  local targeting = (info and info.needsTarget) or self.potionSlot ~= nil
+  Group.aim(self, info)
+  local targeting = (info and info.needsTarget and not info.ally) or self.potionSlot ~= nil
   local aimed = self:AimTarget()
   for _, s in pairs(self.slotOf) do
     local e = self.c.enemies[s.enemyIndex]
     local alive = e and not e.dead and not s.dying
     local hover = s.hover or s.frameHover -- modèle ou cadre
-    local on = alive and ((targeting and (hover or s.enemyIndex == aimed)) or hover)
+    local marked = self.c.party and self.c.party.mark == e.uid
+    local on = alive and ((targeting and (hover or s.enemyIndex == aimed)) or hover or (marked and not targeting))
     s.fig:SetRing(on, not targeting)
     -- liseré du cadre éclairé tant que l'anneau du modèle est montré : le lien cadre ↔ modèle (deux rangées)
     W.animTo(s, "lit", on and 1 or 0, on and W.HOVER_IN or W.HOVER_OUT)
@@ -1503,7 +1598,12 @@ function V:RenderPlayer(full)
   if p.cast then
     local d = Card.def(p.cast.card)
     local tgt = p.cast.target and enemyByUid(c, p.cast.target)
-    self.cast.name:SetText(d.name .. (tgt and (" on " .. Combat.enemyName(tgt)) or ""))
+    local ally = p.cast.ally and ns.Party.unit(c, p.cast.ally)
+    local target = tgt and Combat.enemyName(tgt)
+    if ally then target = (p.cast.ally == 4 or ally.dead) and "you" or ally.name end
+    local label = self.cast.name
+    W.fitText(label, d.name .. (target and (" on " .. target) or ""), 12.5, 151, 9.5)
+    if (label:GetStringWidth() or 0) > 151 then W.fitText(label, d.name, 12.5, 151, 9.5) end
     W.setIcon(self.cast.medal.icon, W.cardArt(p.cast.card.id), "card:" .. p.cast.card.id)
     self.cast:Show()
   else
@@ -1666,6 +1766,12 @@ end
 
 -- Bouton du sort de classe : icône, coût, état (lançable : halo ; grisé ; mana insuffisante : pastille rouge),
 -- chiffre de la classe dessous. Caché sans sort de classe.
+local function spellPreview(c, d)
+  if d.preview then return d.preview(c) end
+  local cv = ns.ClassViews and ns.ClassViews[c.class or "priest"]
+  return cv and cv.spellPreview and cv.spellPreview(c) or nil
+end
+
 function V:RenderSpell()
   local b = self.spellBtn
   local si = Controller.spellInfo()
@@ -1685,9 +1791,9 @@ function V:RenderSpell()
   local tc = si.manaShort and C.badText or C.costText
   b.cost:SetTextColor(tc[1], tc[2], tc[3])
   b.cost:SetText(tostring(si.cost))
-  local cv = ns.ClassViews and ns.ClassViews[c.class or "priest"]
-  local pv = cv and cv.spellPreview and cv.spellPreview(c) or nil
+  local pv = spellPreview(c, si.def)
   b.value:SetText(pv and pv.value or "")
+  b.forecast:SetText(pv and pv.nextMana and ("Next %d mana"):format(pv.nextMana) or "")
   local vc = (on and pv and pv.good) and C.healGreen or C.textDim
   b.value:SetTextColor(vc[1], vc[2], vc[3])
   b:Show()
@@ -1696,6 +1802,7 @@ end
 -- Règle du sort de classe en combat, une ligne par clause : Combat.spellText(c) (texte changé par les talents), les
 -- chiffres qui diffèrent de la fiche en W.LIVE_COLOR (W.cardBody), sablier en icône.
 function V.spellTextLines(c, d)
+  if d.spellRule then d = setmetatable({ text = d.spellRule }, { __index = d }) end
   local text = Combat.spellText and Combat.spellText(c) or d.text
   local live = text and text ~= d.text and setmetatable({ text = text }, { __index = d }) or nil
   local out = {}
@@ -1716,8 +1823,7 @@ function V.fillSpellTooltip(tt)
   tt:AddLine(si.cost .. " mana", 0.4, 0.6, 1)
   -- règle en combat (Combat.spellText : talents, « up to 6 per Soul Shard ») ; chiffres changés en W.LIVE_COLOR
   for _, l in ipairs(V.spellTextLines(c, d)) do tt:AddLine(l, 1, 1, 1, true) end
-  local cv = ns.ClassViews and ns.ClassViews[c.class or "priest"]
-  local pv = cv and cv.spellPreview and cv.spellPreview(c) or nil
+  local pv = spellPreview(c, si.def)
   local lines = pv and pv.lines or {}
   if #lines > 0 or not si.castable then tt:AddLine(" ") end
   if #lines > 0 then W.addNowLines(tt, lines) end
@@ -1757,6 +1863,20 @@ function V:RenderPips(class, n, color)
   row.n = n
 end
 
+-- Décaler uniquement les visuels adjacents. Les zones de clic restent fixes.
+function V:Spread(index)
+  local n = self.c and #self.c.hand or 0
+  for i = 1, n do
+    local b = self.cards[i]
+    if b and b.baseX and b ~= self.dragging then
+      local delta = index and i - index or 0
+      local dx = 0
+      if n >= 7 and abs(delta) == 1 and i > 1 and i < n then dx = 16 * delta end
+      W.animTo(b, "dx", dx, W.HOVER_IN)
+    end
+  end
+end
+
 -- Position d'une carte de la main (centre x, haut y), sans survol.
 function V:HandSlot(i, n)
   local spacing = n > 1 and min(130, (HAND_W - W.CARD_W) / (n - 1)) or 0
@@ -1775,7 +1895,7 @@ function V:PlaceCard(card)
   local up = (self.selected == card.index or card.hover) and true or false
   card.lifted = up
   local cy = card.baseY + W.CARD_H / 2
-  card.hoverLift = W.CARD_LIFT
+  card.hoverLift = #self.c.hand >= 7 and 28 or W.CARD_LIFT
   local base = self.hz:GetFrameLevel() + 5 + card.index * 3
   W.placeCard(card, self.parent, card.baseX, cy, 1, base, base + 60)
   W.animTo(card, "hover", up and 1 or 0, up and W.HOVER_IN or W.HOVER_OUT)
@@ -1817,6 +1937,8 @@ function V:RenderHand()
         markRim = mark and mark.rim or nil, markIcon = mark and mark.icon or nil, markTip = mark and mark.tip or nil,
         markKey = mark and mark.key or nil, zoneTag = orig and Card.def(orig).name or nil,
         payHp = Combat.payHpOf(c, info.def, info.inst), liveText = liveText and liveText(c, info.inst, info.def) or nil })
+      card:SetCostOffset(n >= 8 and i < n and -34 or 0)
+      if card.uid ~= info.inst.uid then W.animSet(card, "dx", 0) end
       card.uid = info.inst.uid
       card.baseX, card.baseY = self:HandSlot(i, n)
       self:PlaceCard(card)
@@ -1854,6 +1976,7 @@ function V:Render(full)
   if not self.c then return end
   if full == nil then full = not self.playing end
   self:RenderPlayer(full)
+  Group.render(self)
   self:RenderEnemies(full)
   self:RenderHand()
   self:RenderZone()
@@ -1941,12 +2064,14 @@ function V:FlyPlayed(pp, ev)
   local tx, ty = HERO_X, HERO_FEET - 110
   if ev.target then
     local x, y = self:UnitPos(ev.target)
+    if not x then x, y = Group.position(self, ev.target) end
     if x then tx, ty = x, y end
   end
   W.fly(g, self.parent, pp.x, pp.y, tx, ty, 1, 0.35, 1, 0.1, 0.38, function() W.releaseGhost(g) end, 40)
 end
 
 function V:QueueEvent(ev)
+  if self.c.party and Group.event(self, ev) then return end
   local t = ev.t
   local A = Art.anim
   local self_ = self
@@ -1973,6 +2098,7 @@ function V:QueueEvent(ev)
   elseif t == "phase" then
     -- seuil franchi : bandeau « Phase 2: Enraged » au-dessus de l'ennemi
     self:Push(0.35, function()
+      ns.Moments.phase(self_.c, enemyByUid(self_.c, ev.unit), ev)
       local x, y = self_:UnitPos(ev.unit)
       if x then W.float(self_.parent, x, y - 120, "Phase " .. (ev.n + 1) .. (ev.name and (": " .. ev.name) or ""),
         C.goldText, 18, 1.6, 14) end
@@ -2142,6 +2268,7 @@ function V:QueueEvent(ev)
     self:Push(0.3, function()
       W.sound("play")
       W.anim(self_.playerModel, A.spellOmni, 1.0)
+      ns.Moments.cast(self_.spellBtn, d, self_.c.legendary and Card.def(self_.c.legendary))
       if d then W.float(self_.parent, HERO_X, HERO_FEET - 150, d.name, C.goldText, 18, 1.3, 14) end
     end)
   elseif t == "cast_start" then
@@ -2238,13 +2365,13 @@ function V:Select(i)
   self.potionSlot = nil
   if not info.playable then UI.flash(Controller.reasonText(info.why, info.def)) return end
   W.sound("card")
-  self.selected = i
+  self.selected, self.allySpell, self.trapSpell = i, nil, nil
   self:RenderHand()
   self:RenderTargets()
 end
 
 function V:Deselect()
-  self.selected = nil
+  self.selected, self.allySpell, self.trapSpell = nil, nil, nil
   self.potionSlot = nil
   self:ExitKeep(true)
   self:RenderHand()
@@ -2275,6 +2402,7 @@ function V:Confirm()
   local i = self.selected
   local info = i and Controller.handInfo(i)
   if not info then return end
+  if info.ally then return end
   if info.needsTarget then
     local t = self:AimTarget()
     if not t then UI.flash(Controller.reasonText("target")) return end
@@ -2305,6 +2433,7 @@ function V:ClickEnemy(slot, button)
   if not e or e.dead or Controller.over() then return end
   if self.potionSlot then return self:DrinkPotion(self.potionSlot, slot.enemyIndex) end
   local info = self:SelectedInfo()
+  if self.allySpell or (info and info.ally) then return end
   if info and info.needsTarget then
     self:Play(self.selected, slot.enemyIndex)
   else
@@ -2316,7 +2445,7 @@ end
 -- Potion à cible (bandeau) : la prochaine cible cliquée la reçoit.
 function V:SelectPotion(slot)
   self:ExitKeep(true)
-  self.selected = nil
+  self.selected, self.allySpell, self.trapSpell = nil, nil, nil
   self.potionSlot = slot
   self:RenderHand()
   self:RenderTargets()
@@ -2333,8 +2462,8 @@ function V:DrinkPotion(slot, target)
   return ok
 end
 
--- Clic sur le sort de classe : lancé tout de suite (sur l'ennemi retenu s'il vise) ; grisé : la raison.
-function V:CastSpell(button)
+-- Un sort de groupe attend le clic sur un portrait. Les autres gardent la cible ennemie retenue.
+function V:CastSpell(button, choice)
   if button == "RightButton" then self:Deselect() return end
   if Controller.over() then return end
   local si = Controller.spellInfo()
@@ -2342,11 +2471,22 @@ function V:CastSpell(button)
   self:ExitKeep(true)
   if not si.castable then UI.flash(Controller.reasonText(si.why, si.def)) return end
   local t
-  if si.needsTarget then
+  if si.ally or si.trap then
+    if not choice then
+      if self.allySpell or self.trapSpell then self:Deselect() return end
+      self.selected, self.potionSlot = nil, nil
+      self.allySpell, self.trapSpell = si.ally, si.trap
+      self:RenderHand()
+      self:RenderTargets()
+      if si.trap then UI.flash("Choose a trap below your portrait.") end
+      return
+    end
+    t = choice
+  elseif si.needsTarget then
     t = self:AimTarget()
     if not t then UI.flash(Controller.reasonText("target")) return end
   end
-  self.selected, self.potionSlot = nil, nil
+  self.selected, self.potionSlot, self.allySpell, self.trapSpell = nil, nil, nil, nil
   local ok, why = Controller.castSpell(t)
   if not ok then
     UI.flash(Controller.reasonText(why, si.def))
@@ -2369,7 +2509,7 @@ V.KEEP_NONE = "Keep none"
 
 function V:EnterKeep()
   self.keepMode = true
-  self.selected = nil
+  self.selected, self.allySpell, self.trapSpell = nil, nil, nil
   self.potionSlot = nil
   self.endTurn:SetText(V.KEEP_NONE)
   UI.flash(V.KEEP_PROMPT)
@@ -2397,7 +2537,7 @@ end
 -- Fin du tour (keep : uid de la carte gardée au choix, ou nil).
 function V:FinishTurn(keep)
   self:ExitKeep(true)
-  self.selected = nil
+  self.selected, self.allySpell, self.trapSpell, self.potionSlot = nil, nil, nil, nil
   local before = {}
   for i = 1, #self.cards do
     local card = self.cards[i]
@@ -2423,8 +2563,10 @@ function V:StartDrag(card)
   local info = Controller.handInfo(card.index)
   if not info or not info.playable or Controller.over() then return end
   if GameTooltip then GameTooltip:Hide() end
-  self.selected = card.index
+  self.selected, self.allySpell, self.trapSpell, self.potionSlot = card.index, nil, nil, nil
   self.dragging = card
+  self:Spread(nil)
+  card:SetCostOffset(0)
   self:RenderTargets()
   card:SetFrameLevel(self.hz:GetFrameLevel() + 95)
   -- la carte suit le curseur : plus de levée, halo allumé
@@ -2435,6 +2577,7 @@ function V:StartDrag(card)
     local s = f:GetEffectiveScale()
     f:ClearAllPoints()
     f:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / s, y / s)
+    if info.ally then Group.hover(self, Group.mouseTarget(self)) end
   end)
 end
 
@@ -2447,7 +2590,10 @@ function V:StopDrag(card, cancel)
   local idx = card.index
   local info = Controller.handInfo(idx)
   if not cancel and info and info.playable then
-    if info.needsTarget then
+    if info.ally then
+      local i = Group.mouseTarget(self)
+      if i then return self:Play(idx, i) end
+    elseif info.needsTarget then
       for _, s in pairs(self.slotOf) do
         local e = self.c.enemies[s.enemyIndex]
         if e and not e.dead and s:IsMouseOver() then return self:Play(idx, s.enemyIndex) end

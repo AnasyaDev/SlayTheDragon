@@ -267,7 +267,7 @@ event("lighthouse_keeper", {
 event("gnoll_raiders", {
   name = "The Riverpaw Raiders", zone = "westfall", tier = 3,
   speaker = "Graymaw", npc = "riverpaw_gnoll", scene = "camp",
-  -- Les meutes Rivepatte ne s'aventurent sur la route qu'à partir de la clé +2.
+  -- Rencontre héroïque, aussi disponible dans les archives à partir de la clé +2.
   when = { { "key", 2 } },
   text = "\"You give gold. Or you give blood.\" Graymaw and his Riverpaw raiders block "
     .. "your path. \"Graymaw not picky.\"",

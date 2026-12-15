@@ -235,14 +235,7 @@ ZR.define(ID, {
         end
       end
     end,
-    -- Mortal Wound : soins reçus par le joueur divisés par deux (arrondi en dessous)
-    heal = function(c, z, v)
-      if (c.player.st.mortal_wound or 0) > 0 and v > 0 then
-        Combat.zstat(c, "mortalWoundHealLost", v - math.floor(v / 2))
-        return math.floor(v / 2)
-      end
-      return v
-    end,
+    heal = ZR.mortalWoundHeal,
     -- membre invoqué après la dispersion : dispersé d'office
     onEnemySpawn = function(c, z, e)
       if z.scattered and WL.member(e) then ustate(e).scattered = true end

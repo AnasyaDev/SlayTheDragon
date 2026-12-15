@@ -436,7 +436,7 @@ event("night_watch_poster", {
   text = "Watcher Backus nails a poster to a post by the road: \"WANTED: %s. The Night Watch pays 50 gold "
     .. "for proof of the kill.\"",
   choices = {
-    { label = "Take the poster", outcome = "Next elite: +50g and a random card upgraded",
+    { label = "Take the poster", outcome = "Next road elite: +50g and a random card upgraded",
       result = "You fold the poster and put it in your pack.",
       effects = { { "wanted" } } },
     { label = "Leave it", outcome = "Nothing",

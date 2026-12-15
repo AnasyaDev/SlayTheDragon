@@ -8,18 +8,18 @@
 -- Expedition.act, donc toujours à jour pour la prochaine écriture du fichier par WoW.
 -- État propre à l'interface (jamais sauvegardé) :
 --   C.ended  = { c, result, title } : combat tranché, bandeau de fin affiché sur l'écran de combat
---   C.ending = { summary, entry }   : expédition archivée (Save.finish), bilan affiché
---   C.ui     = { view, class, key, progressClass, progressTab } : sous-écran (amélioration, retrait,
+--   C.ending = { summary, entry, review? } : bilan affiché après archivage et détails de défaite facultatifs
+--   C.ui     = { view, class, mode, progressClass, progressTab } : sous-écran (amélioration, retrait,
 --              progression, journal), choix de départ, classe et onglet (cartes, zones, talents) de l'écran de
 --              progression (consultable pendant une expédition hors combat : arbre en lecture seule)
 --
 -- Identifiants d'options : « verbe » ou « verbe:argument », où verbe est une action de
 -- Expedition.act (path:12, pickCard:2, buyRelic:1, remove:5, choose:1, leave, continue…), ou une
 -- navigation de l'interface (ui:upgrade, ui:remove, ui:progress, ui:meta, ui:back, ui:new), un choix de
--- départ (class:priest, key:2, go), une classe ou un onglet de l'écran de progression
+-- départ (class:priest, mode:heroic, go), une classe ou un onglet de l'écran de progression
 -- (pclass:warrior, ptab:zones, ptab:cards, ptab:talents), un talent (talent:<nœud> : un rang ; tspec:<voie> : voie
--- du nœud Specialization ; treset : remboursement). Accueil : les zones de la campagne (zone:<id>) sont affichées,
--- pas choisies (toute expédition part de Westfall).
+-- du nœud Specialization ; treset : remboursement). Toute expédition part de Westfall.
+-- Le suivi de la campagne par classe figure dans Progress, onglet Zones.
 local _, ns = ...
 
 local U, Combat, Card, X, Save, Meta, Map = ns.Util, ns.Combat, ns.Card, ns.Expedition, ns.Save, ns.Meta, ns.Map
@@ -70,7 +70,8 @@ C.REASONS = {
   relic = "Relic already owned.",
   epic = "An epic card can't be copied.",
   ended = "The expedition is over.",
-  ["key locked"] = "This key isn't unlocked yet.",
+  ["mythic locked"] = "Win a Heroic expedition with any class to unlock Mythic.",
+  ["heroic locked"] = "Unlock your first legendary card to play Heroic.",
   ["zone locked"] = "This zone isn't open to this class yet.",
   ["zone coming later"] = "This zone is coming later.",
   zone = "Unknown zone.",
@@ -143,8 +144,7 @@ end
 -- Carte proposée (récompense, marchand) telle qu'elle se jouerait dans ce deck : variante de l'épique du
 -- deck (transforms, Lone Wolf) avec from = l'originale, sinon la carte elle-même.
 local function shownCard(exp, id)
-  local map = Card.transformsOf(exp.deck)
-  local v = map and map[id]
+  local v = Card.nextVariant(exp.deck, id)
   if v and ns.Cards[v] then return { id = v, up = false, from = id } end
   return { id = id, up = false }
 end
@@ -268,7 +268,7 @@ end
 
 -- Reprise depuis la sauvegarde. Un état devenu illisible part en quarantaine (Save), pas en jeu.
 function C.restore()
-  C.ended, C.ending, C.ui = nil, nil, {}
+  C.ended, C.ending, C.ui, C.arrival = nil, nil, {}, nil
   C.restoreNote = nil
   local db = ns.Persist.db
   local exp = db and db.current
@@ -278,6 +278,7 @@ function C.restore()
       Save.quarantine(db, "interface: " .. tostring(why))
       C.restoreNote = why
     else
+      ns.Defeat.enable(exp)
       if exp.combat then
         exp.combat.events = {}
         -- Combat tranché mais pas conclu (sauvegarde au mauvais moment) : on le conclut.
@@ -289,14 +290,15 @@ function C.restore()
   return C.exp() ~= nil
 end
 
--- Démarre une expédition à Westfall (Save.start : clé et voie vérifiées par Meta). path : légendaire de départ
+-- Démarre une expédition à Westfall (Save.start : difficulté et voie vérifiées par Meta). path : légendaire de départ
 -- (id) ou nil / "none" (docs/quetes.md, « Voie de départ »).
-function C.start(class, key, seed, path)
+function C.start(class, mode, seed, path)
   local db = ns.Persist.db
-  local exp, why = Save.start(db, { seed = seed or C.makeSeed(), class = class, key = key, path = path },
+  local exp, why = Save.start(db, { seed = seed or C.makeSeed(), class = class, mode = mode, path = path },
     { date = C.date(), addon = C.addonVersion() })
   if not exp then return false, why end
-  C.ending, C.ended, C.ui.view = nil, nil, nil
+  ns.Defeat.enable(exp)
+  C.ending, C.ended, C.ui.view, C.arrival = nil, nil, nil, nil
   ns.Persist.talentNotice = nil -- ligne « You have N talent points to spend. » de l'accueil : vue
   notify("step")
   return true
@@ -305,8 +307,15 @@ end
 -- Archive l'expédition terminée et garde le bilan pour l'écran de fin.
 function C.finish()
   local db = ns.Persist.db
+  local review = ns.Defeat.summary(db.current)
   local summary, entry = Save.finish(db, C.date())
-  if summary then C.ending = { summary = summary, entry = entry } end
+  if summary then
+    C.ending = { summary = summary, entry = entry, review = review }
+    if entry.result == "won" then
+      local victory = { kind = "victory", entry = entry }
+      if C.ended then C.ended.arrival = victory else C.arrival = victory end
+    end
+  end
 end
 
 function C.abandon()
@@ -314,7 +323,7 @@ function C.abandon()
   if not db.current then return false end
   local summary, entry = Save.abandon(db, C.date())
   C.ending = summary and { summary = summary, entry = entry } or nil
-  C.ended, C.ui.view = nil, nil
+  C.ended, C.ui.view, C.arrival = nil, nil, nil
   notify("step")
   return true
 end
@@ -329,16 +338,32 @@ function C.act(a)
   local c = exp.combat
   local title = exp.fight and FIGHT_TITLE[exp.fight.kind]
   local kindBefore = exp.fight and exp.fight.kind
+  local q = exp.quest
+  local chapter = q and q.status == "active" and q.chapter
+  local added = exp.stats.cardsAdded
   local ok, why = Save.act(ns.Persist.db, a)
   if not ok then return false, why end
   -- boss battu, zone atteinte : reportés tout de suite dans la méta (épique, commun, expérience, drapeaux)
   Save.settle(ns.Persist.db)
+  -- Uniquement les transitions réellement jouées. L'interface consomme
+  -- l'annonce au prochain écran, jamais à la restauration d'un état.
+  C.arrival = nil
+  if chapter and q.status == "done" then
+    C.arrival = { kind = "chapter", story = q.story, chapter = chapter }
+  elseif exp.combat and exp.combat ~= c and exp.fight.kind == "boss" then
+    C.arrival = { kind = "boss", combat = exp.combat, zone = exp.zone, mode = exp.mode }
+  elseif added ~= exp.stats.cardsAdded and #exp.deck > 0 then
+    C.arrival = { kind = "loot", id = exp.deck[#exp.deck].id }
+  end
   local evs = {}
+  -- Le lot final d'un combat a déjà été lu dans Expedition.endFight.
+  if exp.combat then ns.Defeat.capture(exp, exp.combat) end
   if c then
     evs = c.events or {}
     c.events = {}
     if c.result and exp.combat ~= c then
-      C.ended = { c = c, result = c.result, title = title, kind = kindBefore }
+      C.ended = { c = c, result = c.result, title = title, kind = kindBefore, arrival = C.arrival }
+      C.arrival = nil
       C.lastFightKind = kindBefore
     end
   end
@@ -396,6 +421,8 @@ local function navigate(where)
     C.ui.view = nil
   elseif where == "new" then
     C.ending, C.ui.view = nil, nil
+  elseif where == "defeat" and C.ending and C.ending.review and not C.ended then
+    C.ui.view = where
   elseif where == "upgrade" or where == "remove" or where == "meta" then
     C.ui.view = where
   elseif where == "progress" or where == "talents" then
@@ -450,13 +477,15 @@ function C.choose(id)
   local browsing = exp and C.ui.view == "progress" and (verb == "pclass" or verb == "ptab")
   if not exp or browsing then
     if verb == "class" and ns.Classes[arg] and not exp then
-      C.ui.class, C.ui.key = arg, nil
+      C.ui.class = arg
     elseif verb == "pclass" and ns.Classes[arg] then
       C.ui.progressClass = arg
-    elseif verb == "ptab" and (arg == "zones" or arg == "cards" or arg == "talents") then
+    elseif verb == "ptab" and (arg == "zones" or arg == "cards" or arg == "talents" or arg == "stories" or arg == "collection") then
       C.ui.progressTab = arg
-    elseif verb == "key" and type(arg) == "number" then
-      C.ui.key = arg
+    elseif verb == "mode" and Meta.modeName(arg) and not exp then
+      local why = Meta.modeLocked(ns.Persist.db.meta, arg)
+      if why then return false, why end
+      C.ui.mode = arg
     elseif verb == "legend" and not exp then
       -- voie de départ de la classe choisie : aucune légendaire ou une légendaire débloquée (mémorisée par classe)
       local cls = C.startInfo().class
@@ -465,7 +494,7 @@ function C.choose(id)
       C.ui.paths[cls] = arg
     elseif verb == "go" then
       local st = C.startInfo()
-      return C.start(st.class, st.key, nil, st.path)
+      return C.start(st.class, st.mode, nil, st.path)
     else
       return false, "action"
     end
@@ -563,12 +592,13 @@ function C.spellInfo()
   local d = Card.def(inst)
   local cost = Combat.spellCost(c)
   return { inst = inst, def = d, cost = cost, castable = ok and true or false, why = why,
-    manaShort = cost > c.player.mana, needsTarget = d.target == "enemy" }
+    manaShort = cost > c.player.mana, needsTarget = d.target ~= nil, ally = d.target == "ally", trap = d.target == "trap" }
 end
 
 -- Après le bandeau de fin de combat : passe à l'étape suivante (récompense, bilan).
 function C.finishCombat()
   if not C.ended then return false end
+  C.arrival = C.ended.arrival
   C.ended = nil
   notify("step")
   return true
@@ -589,7 +619,8 @@ function C.handInfo(i)
   -- carte Cast qui partira tout de suite (état Instant ou crochet instantCast ; question sans rien consommer)
   local instant = d.cast and not d.trap and Combat.isInstant(c, d, inst, false) or false
   return { inst = inst, def = d, cost = Combat.cost(c, inst), playable = ok, why = why,
-    needsTarget = Combat.needsTarget(inst, c), spendOff = spendOff or nil, instant = instant or nil }
+    needsTarget = Combat.needsTarget(inst, c), ally = d.target == "ally",
+    spendOff = spendOff or nil, instant = instant or nil }
 end
 
 -- Carte gardée au choix en fin de tour (Traveler's Backpack) : index des cartes proposées (vide sans le
@@ -652,16 +683,40 @@ function C.runInfo()
   if not exp then
     local e = C.ending and C.ending.entry
     if not e then return nil end
-    return { hp = e.hp or 0, maxHp = e.maxHp or 0, gold = e.gold or 0, deck = e.deck or {},
-      floor = e.floor, relics = e.relics or {}, key = e.key or 0, affixes = Meta.affixesFor(e.key or 0) }
+    return { class = e.class, act = e.zone and ns.Zone.name(e.zone),
+      hp = e.hp or 0, maxHp = e.maxHp or 0, gold = e.gold or 0, deck = e.deck or {},
+      floor = e.floor, relics = e.relics or {}, key = e.key or 0, mode = e.mode, zone = e.zone, bossId = ns.Bosses.id(e), affixes = Meta.affixesFor(e.key or 0) }
   end
   local c = exp.combat or (C.ended and C.ended.c)
   local hp, maxHp = exp.hp, exp.maxHp
   if exp.combat then hp, maxHp = max(0, c.player.hp), c.player.maxHp end
   -- act : zone en cours et sa place dans la campagne (« Duskwood · 2/7 »)
-  return { hp = hp, maxHp = maxHp, gold = exp.gold, deck = X.shownDeck(exp), floor = exp.floor,
-    floors = exp.map and exp.map.floors, relics = exp.relics, key = exp.key or 0,
-    affixes = exp.affixes or {}, act = X.campaignName(exp) }
+  return { class = exp.class, hp = hp, maxHp = maxHp, gold = exp.gold, deck = X.shownDeck(exp), floor = exp.floor,
+    floors = exp.map and exp.map.floors, relics = exp.relics, key = exp.key or 0, mode = exp.mode, zone = exp.zone, bossId = ns.Bosses.id(exp),
+    affixes = exp.affixes or {}, act = X.campaignName(exp), phenomenon = ns.Roads.phenomenon(exp) }
+end
+
+-- La reprise rappelle la situation, sans dévoiler la résolution des objets de quête.
+function C.recap()
+  local exp = C.exp()
+  if not exp or C.ended or C.ui.view then return end
+  local info = C.runInfo()
+  local stage = exp.floor
+  if exp.phase == "map" then
+    local nextId = X.nextNodes(exp)[1]
+    if nextId then stage = exp.map.nodes[nextId].floor end
+  end
+  local where = ns.Zone.name(exp.zone)
+  if stage > 0 then where = where .. "   ·   Stage " .. stage .. "/" .. (info.floors or 8) end
+  if exp.combat then where = where .. "   ·   Turn " .. exp.combat.round end
+  local detail = ("%d/%d HP   ·   %d gold   ·   %d cards"):format(info.hp, info.maxHp, info.gold, #info.deck)
+  local q = exp.quest and ns.Quests[exp.quest.story]
+  if q and exp.quest.status == "active" then
+    detail = detail .. "   ·   " .. q.name
+  elseif exp.legend and ns.Cards[exp.legend] then
+    detail = detail .. "   ·   " .. ns.Cards[exp.legend].name
+  end
+  return where, detail, exp.class
 end
 
 -- Copie de l'expédition (comparaisons du harnais).
@@ -766,7 +821,7 @@ local function journalLine(e)
   local parts = {}
   if e.date then parts[#parts + 1] = tostring(e.date) end
   local cls = e.class and ns.Classes[e.class]
-  parts[#parts + 1] = (cls and cls.name or "?") .. (e.key and (" +" .. e.key) or "")
+  parts[#parts + 1] = (cls and cls.name or "?") .. (Meta.isHeroic(e.mode) and (" (" .. Meta.modeName(e.mode) .. ")") or (e.key or 0) > 0 and (" +" .. e.key) or "")
   parts[#parts + 1] = RESULT[e.result] or tostring(e.result)
   local where = e.zone and ns.Zones[e.zone] and (e.beaten and zonePos(e.zone) or ns.Zones[e.zone].name)
   local stage = (e.floor or 0) > 0 and ("stage " .. e.floor) or nil
@@ -777,19 +832,17 @@ local function journalLine(e)
   return table.concat(parts, " · "), e.result == "won"
 end
 
--- Classe et clé choisies sur l'écran d'accueil (toute expédition part de Westfall). Clé par défaut : la plus
--- haute ouverte pour cette classe.
+-- La difficulté est commune au compte, la voie est propre à chaque classe.
 function C.startInfo()
   local db = ns.Persist.db
   local classes = sortedClasses()
   local class = (C.ui.class and ns.Classes[C.ui.class]) and C.ui.class or classes[1]
-  local keyMax = Meta.keyMax(db.meta, class)
-  local k = C.ui.key
-  if not k or k > keyMax or k < 0 then k = keyMax end
+  local open = Meta.heroicOpen(db.meta)
+  local mode = not Meta.modeLocked(db.meta, C.ui.mode) and C.ui.mode or "normal"
   -- voie de départ mémorisée pour cette classe, si elle est encore débloquée (sinon aucune)
   local path = C.ui.paths and C.ui.paths[class]
   if path ~= nil and path ~= "none" and not C.legendaryOpen(class, path) then path = nil end
-  return { class = class, zone = ns.Zone.FIRST, key = k, keyMax = keyMax, classes = classes,
+  return { class = class, zone = ns.Zone.FIRST, mode = mode, heroicOpen = open, mythicOpen = Meta.mythicOpen(db.meta), classes = classes,
     path = path ~= "none" and path or nil }
 end
 
@@ -804,7 +857,7 @@ function C.legendaryOpen(class, id)
 end
 
 -- État d'une zone de la campagne pour une classe, prêt à afficher : { status = "won" (boss battu par la classe) |
--- "reached" (atteinte) | "ahead" (pas encore atteinte) | "later" (pas de données), label, text (infobulle) }.
+-- "reached" (atteinte) | "ahead" (pas encore atteinte) | "later" (pas de données), label }.
 local ZONE_STATUS = { won = "Beaten", reached = "Reached", ahead = "Not reached", later = "Coming later" }
 function C.zoneStatus(class, zone)
   local m = ns.Persist.db.meta
@@ -813,33 +866,19 @@ function C.zoneStatus(class, zone)
   elseif Meta.classWon(m, class, zone) then st = "won"
   elseif Meta.zoneReached(m, class, zone) then st = "reached"
   else st = "ahead" end
-  local cname = className(class)
-  local text
-  if st == "won" then
-    local best = Meta.bestKey(m, class, zone)
-    text = "Boss defeated by the " .. cname .. (best > 0 and (", best key +" .. best) or "") .. "."
-  elseif st == "reached" then
-    text = "Reached by the " .. cname .. ", boss not yet defeated."
-  elseif st == "ahead" then
-    text = "Not yet reached by the " .. cname .. "."
-  else
-    text = "Coming later."
-  end
-  return { status = st, label = ZONE_STATUS[st], text = text }
+  return { status = st, label = ZONE_STATUS[st] }
 end
 
 local function startStep()
   local db = ns.Persist.db
   local st = C.startInfo()
   local text = ""
-  local last = db.journal[#db.journal]
-  if last then text = "Last expedition: " .. (journalLine(last)) .. "." end
   if C.restoreNote then
-    text = text .. "\n|cffff6060The saved expedition was unreadable (" .. C.restoreNote
+    text = "|cffff6060The saved expedition was unreadable (" .. C.restoreNote
       .. "): it has been set aside.|r"
   end
   if ns.Persist.readOnly then
-    text = text .. "\n|cffff6060Save from a newer version of the addon: nothing will be saved.|r"
+    text = (text ~= "" and (text .. "\n") or "") .. "|cffff6060Save from a newer version of the addon: nothing will be saved.|r"
   end
   local opts = {}
   for _, cid in ipairs(st.classes) do
@@ -848,25 +887,13 @@ local function startStep()
       text = (cd.hp or "?") .. " HP, " .. #(cd.deck or {}) .. " cards", level = Meta.levelOf(db.meta, cid),
       selected = cid == st.class }
   end
-  -- la campagne, dans l'ordre (affichée, pas choisie : toute expédition part de Westfall et traverse les sept
-  -- zones) : boss battu par la classe, zone atteinte, pas encore atteinte ; la plus loin atteinte est marquée
-  local far = Meta.farthest(db.meta, st.class)
-  for _, zid in ipairs(ns.Zone.ORDER) do
-    local zs = C.zoneStatus(st.class, zid)
-    opts[#opts + 1] = { id = "zone:" .. zid, group = "zone", info = true, label = ns.Zone.name(zid),
-      status = zs.status, statusLabel = zs.label, text = zs.text, farthest = ns.Zone.order(zid) == far or nil }
-  end
-  local lastName = ns.Zone.name(ns.Zone.ORDER[#ns.Zone.ORDER])
-  local boss = "Nefarian" -- boss de la dernière zone (phase 2 de Lord Victor Nefarius)
-  for k = 0, Meta.MAX_KEY do
-    local o = { id = "key:" .. k, group = "key", label = "+" .. k, selected = k == st.key,
-      text = affixLine(Meta.affixesFor(k), k) or "No affix." }
-    if k > st.keyMax then
-      o.disabled = true
-      o.reason = "Defeat " .. boss .. " at +" .. st.keyMax .. " to unlock key +" .. (st.keyMax + 1) .. "."
-    end
-    opts[#opts + 1] = o
-  end
+  opts[#opts + 1] = { id = "mode:normal", group = "mode", label = "Normal", selected = st.mode == "normal",
+    text = "Travel through seven zones and discover class stories." }
+  opts[#opts + 1] = { id = "mode:heroic", group = "mode", label = "Heroic", selected = st.mode == "heroic",
+    text = "Each boss has a new ability. Defeat it to unlock relics for this class.",
+    disabled = not st.heroicOpen, reason = "Unlock your first legendary card to play Heroic." }
+  opts[#opts + 1] = { id = "mode:mythic", group = "mode", label = "Mythic", selected = st.mode == "mythic",
+    text = ns.Mythic.description, disabled = not st.mythicOpen, reason = C.reasonText("mythic locked") }
   -- voie de départ (docs/quetes.md) : aucune légendaire, puis une par histoire de la classe qui en donne une (les
   -- spécialisations sans légendaire écrite n'ont pas de case) ; verrouillée : grisée, pas de clic, aucune explication
   local legends = ns.Quest and ns.Quest.legendaries and ns.Quest.legendaries(db.meta, st.class) or {}
@@ -878,7 +905,7 @@ local function startStep()
         locked = not l.unlocked or nil, disabled = not l.unlocked or nil, selected = st.path == l.id }
     end
   end
-  opts[#opts + 1] = { id = "go", label = "Start expedition", text = ns.Zone.name(st.zone) }
+  opts[#opts + 1] = { id = "go", label = Meta.isHeroic(st.mode) and ("Start " .. Meta.modeName(st.mode)) or "Start expedition", text = ns.Zone.name(st.zone) }
   -- points de talent à dépenser par la classe choisie : pastille sur « Progress » (onglet Talents)
   local left = C.talentPointsLeft(st.class)
   opts[#opts + 1] = { id = "ui:progress", label = "Progress", badge = left > 0 and left or nil,
@@ -887,11 +914,8 @@ local function startStep()
   if ns.Persist.talentNotice and left > 0 then
     text = "|cffffd700You have " .. C.talentPointsText(left) .. " to spend.|r" .. (text ~= "" and ("\n" .. text) or "")
   end
-  local beaten = Meta.beatenCount(db.meta, st.class)
-  local campaign = far > 0 and ("Farthest: " .. zonePos(ns.Zone.ORDER[far]) .. " · bosses defeated: " .. beaten
-    .. " of " .. ns.Zone.count()) or ("From " .. ns.Zone.name(ns.Zone.FIRST) .. " to " .. lastName .. ".")
-  return { kind = "start", title = "Slay the Dragon", text = text, options = opts, campaign = campaign,
-    class = st.class, zone = st.zone, key = st.key, keyMax = st.keyMax, affixes = Meta.affixesFor(st.key) }
+  return { kind = "start", title = "Slay the Dragon", text = text, options = opts,
+    class = st.class, zone = st.zone, mode = st.mode, path = st.path }
 end
 
 -- Classe affichée par l'écran de progression : choisie par ses onglets, sinon celle de l'expédition qui
@@ -908,9 +932,8 @@ end
 C.progressClass = progressClass
 
 -- Zones d'une classe pour l'écran de progression, dans l'ordre : { id, name, status, statusLabel, won,
--- bestKey (meilleure clé où la classe a battu le boss de la zone), card = emplacement de la carte de zone, keys = { emplacements des bibelots de clé
--- (+1, +3, +5) } }. Emplacement : { id (si débloqué), unlocked, condition (verrouillé), level (clé) } ;
--- sans donnée encore écrite, l'emplacement est montré verrouillé avec sa condition.
+-- heroicWins compte les boss vaincus en héroïque. Les trois emplacements de
+-- bibelot tiennent également compte des récompenses des anciennes clés.
 local function zoneRows(cid)
   local m = ns.Persist.db.meta
   local rows = {}
@@ -918,7 +941,8 @@ local function zoneRows(cid)
     local zs = C.zoneStatus(cid, zid)
     local zname = ns.Zone.name(zid)
     local won = Meta.classWon(m, cid, zid)
-    local best = Meta.bestKey(m, cid, zid)
+    local state = Meta.zoneInfo(m, cid, zid)
+    local rank = Meta.relicRank(state)
     local cards = Meta.zoneCards(cid, zid)
     local card = { unlocked = false, condition = "Win " .. zname .. " to unlock", epic = true }
     if cards[1] then
@@ -930,12 +954,12 @@ local function zoneRows(cid)
     local keys = {}
     for i, lv in ipairs(Meta.KEY_RELIC_LEVELS) do
       local id = byLevel[lv]
-      local open = id ~= nil and best >= lv
-      keys[i] = { level = lv, id = open and id or nil, unlocked = open,
-        condition = not open and ("Win " .. zname .. " +" .. lv .. " to unlock") or nil }
+      local open = id ~= nil and rank >= i
+      keys[i] = { level = i, id = open and id or nil, unlocked = open,
+        condition = not open and ("Heroic " .. zname .. ": " .. (i - rank) .. " more " .. (i - rank == 1 and "win" or "wins")) or nil }
     end
     rows[#rows + 1] = { id = zid, name = zname, status = zs.status, statusLabel = zs.label, won = won,
-      bestKey = best, card = card, keys = keys }
+      heroicWins = state and state.heroicWins or 0, mythicWins = state and state.mythicWins or 0, card = card, keys = keys }
   end
   return rows
 end
@@ -1012,7 +1036,7 @@ local function progressStep()
   local level = Meta.levelOf(db.meta, cid)
   local tier = Meta.contentTier(level)
   local tab = C.ui.progressTab
-  if tab ~= "zones" and tab ~= "talents" then tab = "cards" end
+  if tab ~= "zones" and tab ~= "talents" and tab ~= "stories" and tab ~= "collection" then tab = "cards" end
   local running = db.current ~= nil
   -- palier de contenu de la carte (champ level, 1 à 7), ouvert au niveau de classe Meta.CONTENT_LEVELS[palier]
   local function entry(id, def)
@@ -1041,17 +1065,25 @@ local function progressStep()
     opts[#opts + 1] = { id = "pclass:" .. c, group = "class", label = ns.Classes[c].name or c,
       level = Meta.levelOf(db.meta, c), selected = c == cid }
   end
-  -- onglets : les trois vues, l'affichée au liseré d'or ; Talents : pastille des points à dépenser
+  -- onglets : les cinq vues, l'affichée au liseré d'or ; Talents : pastille des points à dépenser
   local left = running and 0 or C.talentPointsLeft(cid)
   opts[#opts + 1] = { id = "ptab:cards", label = "Cards", group = "tab", selected = tab == "cards" }
   opts[#opts + 1] = { id = "ptab:zones", label = "Zones", group = "tab", selected = tab == "zones" }
   opts[#opts + 1] = { id = "ptab:talents", label = "Talents", group = "tab", selected = tab == "talents",
     badge = left > 0 and left or nil,
     badgeText = left > 0 and (C.talentPointsText(left) .. " to spend (" .. className(cid) .. ").") or nil }
+  opts[#opts + 1] = { id = "ptab:stories", label = "Stories", group = "tab", selected = tab == "stories" }
+  opts[#opts + 1] = { id = "ptab:collection", label = "Collection", group = "tab", selected = tab == "collection" }
   -- journal : hors expédition (son retour mène à l'écran de progression de l'accueil)
   if not running then opts[#opts + 1] = { id = "ui:meta", label = "Log" } end
   opts[#opts + 1] = { id = "ui:back", label = "Back" }
-  return { kind = "classProgress", title = cd.name or cid, class = cid, level = level, bar = levelBar(cid),
+  local campaign
+  if tab == "zones" then
+    local far = Meta.farthest(db.meta, cid)
+    campaign = ("%d of %d bosses defeated"):format(Meta.beatenCount(db.meta, cid), ns.Zone.count())
+    if far > 0 then campaign = campaign .. "   ·   Furthest zone reached: " .. ns.Zone.name(ns.Zone.ORDER[far]) end
+  end
+  return { kind = "classProgress", campaign = campaign, title = cd.name or cid, class = cid, level = level, bar = levelBar(cid),
     tab = tab, rows = rows, relics = relics, zones = zoneRows(cid), options = opts,
     talents = tab == "talents" and talentTab(cid, running) or nil, running = running or nil }
 end
@@ -1141,6 +1173,7 @@ local function endStep()
   local won = e.result == "won"
   local title = won and "Expedition complete!" or e.result == "lost" and "Expedition over"
     or "Expedition abandoned"
+  if Meta.isHeroic(e.mode) then title = Meta.modeName(e.mode) .. " · " .. title end
   -- zone atteinte (où l'expédition s'est arrêtée) et boss battus en chemin
   local zid = s.zone or e.zone or ns.Zone.FIRST
   local zname = ns.Zone.name(zid)
@@ -1148,14 +1181,16 @@ local function endStep()
   local beaten = s.beaten or e.beaten or {}
   local lines = {}
   if won then
-    lines[#lines + 1] = "Nefarian has fallen: the " .. ns.Zone.count() .. " zones are crossed. Expedition ended with "
+    lines[#lines + 1] = ns.Bosses.victory(e) .. " has fallen: the " .. ns.Zone.count() .. " zones are crossed. Expedition ended with "
       .. e.hp .. " HP and " .. #e.deck .. " cards."
   elseif e.result == "lost" then
     local names = {}
     for id in tostring(e.killedBy or ""):gmatch("[^+]+") do
       names[#names + 1] = ns.Enemies[id] and ns.Enemies[id].name or id
     end
-    lines[#lines + 1] = "Fell in " .. zonePos(zid) .. " at stage " .. (e.floor or "?")
+    local place = e.floor == 0 and ("on the road into " .. zonePos(zid))
+      or ("in " .. zonePos(zid) .. " at stage " .. (e.floor or "?"))
+    lines[#lines + 1] = "Fell " .. place
       .. (#names > 0 and (" against " .. table.concat(names, ", ")) or "") .. "."
   elseif (e.floor or 0) == 0 then
     -- abandon avant la première étape d'une zone (écran entre deux zones, carte)
@@ -1203,8 +1238,11 @@ local function endStep()
     lines[#lines + 1] = "|cff40ff40First " .. (#firsts == 1 and "boss" or "bosses") .. " defeated with the " .. cname .. ": "
       .. table.concat(firsts, ", ") .. ".|r"
   end
-  if s.keyUnlocked then
-    lines[#lines + 1] = "|cff40c0ffMythic Keystone +" .. s.keyUnlocked .. " unlocked.|r"
+  if s.mythicUnlocked then
+    lines[#lines + 1] = "|cffd199ffMythic difficulty unlocked for all classes!|r"
+  end
+  if s.heroicUnlocked then
+    lines[#lines + 1] = "|cffff9900Heroic difficulty unlocked for all classes!|r"
   end
   -- fin de campagne (Blackrock, docs/zones/blackrock.md § 10) : titre de la classe, Rallying Cry du compte,
   -- d'après les drapeaux de compte posés par cette expédition (summary.flags)
@@ -1229,6 +1267,12 @@ local function endStep()
     for _, id in ipairs(s.unlocked.relics) do relics[#relics + 1] = id end
   end
   for _, id in ipairs(s.keyRelics or {}) do relics[#relics + 1] = id end
+  local rewards = s.quest and s.quest.unlocks
+  if rewards then
+    for _, id in ipairs(rewards.cards or {}) do cards[#cards + 1] = id end
+    if rewards.legendary then cards[#cards + 1] = rewards.legendary end
+    for _, id in ipairs(rewards.alternatives or {}) do cards[#cards + 1] = id end
+  end
   local unlocks = unlockGroups(classGroup(cname, cards, relics), commonGroup(commons))
   local opts = { { id = "ui:new", label = "New expedition" }, { id = "ui:progress", label = "Progress" } }
   -- points de talent à dépenser (gagnés maintenant ou avant) : bouton vers l'onglet Talents
@@ -1237,7 +1281,17 @@ local function endStep()
     opts[#opts + 1] = { id = "ui:talents", label = "Spend talent points",
       badge = left, badgeText = C.talentPointsText(left) .. " to spend (" .. cname .. ")." }
   end
+  if C.ending.review then
+    opts[#opts + 1] = { id = "ui:defeat", label = "Review defeat" }
+  end
+  local recap = {
+    { label = "Gold earned", value = e.goldEarned or 0 },
+    { label = "Relics", value = #(e.relics or {}) },
+    { label = "Final deck", value = #e.deck },
+  }
+  local story = rewards and ns.Quests[s.quest.story]
   return { kind = "end", won = won, result = e.result, title = title, text = table.concat(lines, "\n"),
+    recap = recap, completed = story and (story.name .. "   ·   Chapter " .. s.quest.chapter .. " complete"),
     bars = bars, unlocks = unlocks, pointsGained = s.pointsGained, options = opts }
 end
 
@@ -1246,6 +1300,8 @@ local function mapStep(exp)
   local avail = available(exp)
   local visited = {}
   for _, id in ipairs(exp.path or {}) do visited[id] = true end
+  local gate = ns.Roads.gate(exp)
+  local secret = gate and ns.Roads.secrets[exp.zone]
   local floors = map.floors or 8
   local nodes = {}
   for i, n in ipairs(map.nodes) do
@@ -1256,30 +1312,26 @@ local function mapStep(exp)
     elseif avail[id] then state = "available" end
     local links = {}
     for j, nx in ipairs(n.next or {}) do links[j] = "path:" .. nx end
-    nodes[i] = { id = id, kind = n.kind, label = Map.KINDS[n.kind] or n.kind, floor = n.floor,
+    nodes[i] = { id = id, kind = n.kind, label = n.id == gate and secret.name or Map.KINDS[n.kind] or n.kind,
+      secret = n.id == gate and secret or nil, floor = n.floor,
       x = (n.floor - 0.5) / floors, y = n.x, links = links, state = state }
   end
   local opts = {}
   local nx = U.copyArr(X.nextNodes and X.nextNodes(exp) or Map.nextNodes(map, exp.node))
   table.sort(nx, function(a, b) return map.nodes[a].x < map.nodes[b].x end)
   for _, id in ipairs(nx) do
-    opts[#opts + 1] = actionOption(avail, { id = "path:" .. id, label = Map.KINDS[map.nodes[id].kind] })
+    opts[#opts + 1] = actionOption(avail, { id = "path:" .. id, label = nodes[id].label })
   end
   local text = "Choose the next stage."
   local al = affixLine(exp.affixes, exp.key)
   if al then text = text .. "\n" .. al end
-  -- Nom du boss de la zone (si tous les groupes de boss ont le même chef).
-  local bossName
-  local act = X.zoneDef(exp)
-  local groups = act and ns.Encounters[act.encounters] and ns.Encounters[act.encounters].boss
-  if groups and groups[1] then
-    local first = groups[1][1]
-    local same = true
-    for _, g in ipairs(groups) do if g[1] ~= first then same = false end end
-    if same and ns.Enemies[first] then bossName = ns.Enemies[first].name end
-  end
+  local bossId = ns.Bosses.id(exp)
+  local rule = Meta.isHeroic(exp.mode) and ns.Heroic.rule(exp.zone, bossId)
   return { kind = "map", title = X.campaignName(exp) .. " · stage " .. min(exp.floor + 1, floors) .. " of " .. floors,
-    text = text, nodes = nodes, options = opts, affixes = exp.affixes, key = exp.key, bossName = bossName, zone = exp.zone,
+    phenomenon = ns.Roads.phenomenon(exp), secret = secret,
+    clue = exp.secretAvailable and exp.floor < 2,
+    text = text, nodes = nodes, options = opts, affixes = exp.affixes, key = exp.key, mode = exp.mode, heroic = rule, zone = exp.zone,
+    bossId = bossId, bossName = bossId and ns.Enemies[bossId].name, bossTip = ns.Bosses.tips[bossId],
     floor = exp.floor, floors = floors, class = exp.class }
 end
 
@@ -1291,6 +1343,8 @@ local function rewardStep(exp)
   local r = exp.reward
   local avail = available(exp)
   local title = REWARD_TITLE[r.kind] or "Reward"
+  local failed = r.kind == "elite" and exp.quest and exp.quest.status == "failed"
+    and exp.quest.failedAt == exp.stats.combats
   local text
   local ev = exp.event and exp.event.id and ns.Events[exp.event.id]
   if r.kind == "event" and ev then
@@ -1298,6 +1352,8 @@ local function rewardStep(exp)
     text = eventResult(exp)
   elseif r.kind == "chest" then
     text = "You open the chest."
+  elseif failed then
+    text = "Too few companions survived. Retry next expedition."
   else
     text = "The combat is won."
   end
@@ -1347,7 +1403,8 @@ local function rewardStep(exp)
   end
   opts[#opts + 1] = actionOption(avail, { id = "leave", label = "Continue" })
   return { kind = "reward", title = title, text = text, loot = loot, options = opts, rewardKind = r.kind,
-    picked = r.picked, cardsDone = r.cardsDone, after = (r.kind == "event") and after or nil,
+    picked = r.picked, cardsDone = r.cardsDone, after = (r.kind == "event" or failed) and after or nil,
+    epilogue = r.kind == "boss" and ns.Roads.epilogue(exp) or nil,
     epicMode = epicMode or nil }
 end
 
@@ -1448,10 +1505,11 @@ local function merchantStep(exp)
   local canRemove = false
   for k in pairs(avail) do if k:match("^remove:") then canRemove = true end end
   opts[#opts + 1] = { id = "ui:remove", label = "Remove a card", service = true,
-    text = "The goblin removes a card from the deck.", price = X.removePrice(exp),
+    text = "The merchant removes a card from the deck.", price = X.removePrice(exp),
     disabled = not canRemove, reason = not canRemove and (C.reasonFor({ "remove", 1 }) or "Unavailable.") or nil }
   opts[#opts + 1] = actionOption(avail, { id = "leave", label = "Leave", service = true })
-  return { kind = "merchant", title = "Goblin Merchant", gold = exp.gold,
+  local title = s.discount and ("The Blue Cart   ·   " .. s.discount .. "% off all goods") or "Goblin Merchant"
+  return { kind = "merchant", title = title, gold = exp.gold, discount = s.discount,
     text = "\"Nothing but bargains, friend!\" Purse: |cffffd700" .. exp.gold .. "g|r.", options = opts }
 end
 
@@ -1492,7 +1550,7 @@ local function eventStep(exp)
   -- sceau de la classe, titre à son encre ; docs/interface.md, « Quêtes de classe et légendaires »)
   local quest = ns.Quest and ns.Quest.isQuestEvent and ns.Quest.isQuestEvent(ev.id)
   local base = { kind = "event", title = def.name, speaker = def.speaker, scene = def.scene, npc = def.npc,
-    rarity = def.rarity, questClass = quest and exp.class or nil }
+    rarity = def.rarity, weather = def.weather, journey = def.journey, questClass = quest and exp.class or nil }
   if ev.chosen then
     base.text = eventResult(exp)
     base.after = true
@@ -1505,6 +1563,7 @@ local function eventStep(exp)
     for _, o in ipairs(X.eventOptions(exp)) do
       local opt = { id = "choose:" .. o.index, label = o.label, text = o.outcome or "", hidden = o.hidden }
       if o.disabled then opt.disabled, opt.reason = true, o.reason or "Unavailable." end
+      if o.relic then opt.item = { kind = "relic", id = o.relic } end
       if quest then opt.item = questTakeItem(exp, def.choices[o.index]) end
       opts[#opts + 1] = actionOption(avail, opt)
     end
@@ -1601,6 +1660,8 @@ local function transitStep(exp)
   local lines = {}
   lines[#lines + 1] = ns.Zone.name(t.from) .. " is behind you. Zone " .. n .. " of " .. total .. "."
   lines[#lines + 1] = "|cff40ff40You recover " .. (t.healed or 0) .. " HP (" .. exp.hp .. "/" .. exp.maxHp .. ").|r"
+  local boss = ns.Enemies[ns.Bosses.id(exp)]
+  if boss then lines[#lines + 1] = "|cffffcc66" .. boss.name .. " awaits.|r" end
   -- déblocages reportés au boss (Meta.bank) : ils servent aux prochaines expéditions ; montrés par la vitrine
   -- (unlocks) : épique et cartes de zone, bibelots de clé (la classe), commun de la zone (le compte)
   local part
@@ -1629,6 +1690,7 @@ function C.step()
   if not exp then
     if C.ui.view == "meta" then return metaStep() end
     if C.ui.view == "progress" then return progressStep() end
+    if C.ui.view == "defeat" and C.ending and C.ending.review then return C.ending.review end
     if C.ending then return endStep() end
     return startStep()
   end

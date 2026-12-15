@@ -136,6 +136,15 @@ end
 function Art.warlockSpellPreview(c)
   local Wl = ns.Warlock
   if not Wl or not c or not c.spell then return nil end
+  if c.spell.id == "implosion" then
+    local n = Wl.imps(c)
+    return { value = n .. "/" .. Wl.IMP_CAP, good = n > 0, lines = {
+      ("Wild Imps: %d. Each attacks for %d at end of turn."):format(n, Wl.impDamage(c)),
+      ("Explosion: %d base damage to each enemy."):format(Wl.blast(c)),
+      n < Wl.IMP_CAP and ("Next Imp: %d per enemy (+%d)."):format(Wl.blast(c, n + 1),
+        Wl.blast(c, n + 1) - Wl.blast(c)) or "Maximum Imps reached.",
+    } }
+  end
   local got, _, over = peek(c, Wl.siphonPreview, c)
   if not got then return nil end
   local total = got + (over or 0)
@@ -171,6 +180,16 @@ end
 -- (fiche § 1.2) ; nil si rien ne change (pas de DoT posé par la carte, Cast résolue plus tard, Surge avant le DoT).
 function Art.warlockCardText(c, inst, d)
   local text = d and d.text
+  -- Coup simple et une seule cible possible. L'aperçu respecte les bonus de
+  -- dégâts mais ne simule ni les procs ni les conséquences du coup.
+  if c.legendary and c.legendary.id == "everlasting_affliction" and text and text:match("^Deal %d+%.$")
+    and not d.cast and d.effects and #d.effects == 1 and d.effects[1][1] == "damage" then
+    local alive = Combat.aliveEnemies(c)
+    if #alive == 1 then
+      local amount = peek(c, Combat.calcDamage, c, c.player, alive[1], d.effects[1][2], d)
+      if amount then return "Apply DoT " .. ns.Warlock.afflictionDot(amount) .. "." end
+    end
+  end
   if not text or d.cast or not text:find("Apply DoT %d") then return nil end
   local dot = false
   for _, e in ipairs(d.effects or {}) do
@@ -236,6 +255,17 @@ function Art.warlockEpicText(c, want)
   local id, src = WL.epic(c, want)
   if not id then return nil end
   local d = ns.Card.def(src)
+  if c.spell and c.spell.id == "implosion" then
+    if id == "soul_leech" then
+      local heal = math.min(WL.imps(c), c.player.res) * WL.perShard(c)
+      local n = math.floor(Combat.modify(c, "heal", heal) * d.epicPct / 100)
+      return ("Next Implosion: +%d Absorb"):format(n), tostring(n), n == 0
+    elseif id == "dark_harvest" then
+      if c.cls.harvest == c.round then return "Harvest used this turn", nil, true end
+      local n = #WL.harvestTargets(c, d.epicN)
+      return ("Next Implosion: %d DoT ticks"):format(n), tostring(n), n == 0
+    end
+  end
   if id == "soul_leech" then
     if (c.player.res or 0) <= 0 then return "No Soul Shard: no Siphon Life", nil, true end
     local got, _, over = peek(c, WL.siphonPreview, c)

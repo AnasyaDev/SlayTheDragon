@@ -32,6 +32,16 @@ ns.DruidTalents = DT
 
 local function form(c) return c.cls and c.cls.form or nil end
 
+local function spendsAtTurnEnd(c)
+  return c.cls.permanentForm == "bear" or c.cls.permanentForm == "moonkin"
+end
+
+-- En Ours permanent, il faut alterner deux types de carte pour obtenir les
+-- bonus de changement de forme. La première carte amorce seulement la série.
+local function earnsShiftBonus(c)
+  return c.cls.cycles == (c.cls.permanentForm == "bear" and 2 or 1)
+end
+
 local nodes = {
   -- Rangée 1 (ouverte d'emblée) ----------------------------------------------------------------------------------
   TC.toughness({ row = 1, ranks = 3, hp = DT.hp }),
@@ -57,6 +67,15 @@ local nodes = {
         DT.taxMax) },
     const = { TAX_MAX = function(v) return min(v, DT.taxMax) end },
     hooks = {
+      onCombatStart = function(c, src)
+        if c.cls.permanentForm and not spendsAtTurnEnd(c) then Combat.gainRes(c, src.rank, "talent") end
+      end,
+      onDruidCycle = function(c, src)
+        if spendsAtTurnEnd(c) and c.cls.cycles == 3 and not c.cls.shapeshifterUsed then
+          c.cls.shapeshifterUsed = true
+          Combat.gainRes(c, src.rank, "talent")
+        end
+      end,
       onShift = function(c, src, from)
         if src.rank >= 2 and from == nil and (c.cls.taxed or 0) > 0 then c.cls.taxed = c.cls.taxed - 1 end
       end,
@@ -66,18 +85,34 @@ local nodes = {
     text = { ("End of turn in Tree of Life: gain %d more Absorb."):format(DT.seed),
       ("End of turn in Tree of Life: gain %d more Absorb."):format(2 * DT.seed),
       ("End of turn in Tree of Life: gain %d more Absorb."):format(3 * DT.seed) },
+    hooks = {
+      onHeal = function(c, src, got)
+        if not c.cls.permanentForm or (spendsAtTurnEnd(c) and got <= 0) then return end
+        if c.cls.permanentForm == "bear" then
+          if c.cls.seedRound == c.round then return end
+          c.cls.seedRound = c.round
+        end
+        Combat.gainBlock(c, c.player, DT.seed * src.rank)
+      end,
+    },
     const = { TREE_ABSORB = function(v, src) return v + DT.seed * src.rank end } },
 
   -- Rangée 2 (5 points) -----------------------------------------------------------------------------------------
   { id = "feral_instinct", row = 2, ranks = 1, name = "Feral Instinct", icon = "inv_misc_bearpaw_brown",
     text = { ("Bear strikes deal %d more."):format(DT.strike) },
+    hooks = {
+      damage = function(c, src, v, dst, d)
+        if c.cls.permanentForm and form(c) ~= "bear" and d and d.type == "attack" then return v + DT.strike end
+        return v
+      end,
+    },
     const = { STRIKE_BASE = function(v) return v + DT.strike end } },
   -- (deux rangs avant le recalage du 19/11/2026)
   { id = "moonglow", row = 2, ranks = 1, name = "Moonglow", icon = "ability_upgrademoonglaive",
     text = { ("End of turn in Moonkin: gain %d Absorb."):format(DT.moonglow) },
     hooks = {
       onTurnEnd = function(c, src)
-        if form(c) == "moonkin" and not c.result then Combat.gainBlock(c, c.player, DT.moonglow * src.rank) end
+        if (form(c) == "moonkin" or c.cls.permanentForm) and not c.result then Combat.gainBlock(c, c.player, DT.moonglow * src.rank) end
       end,
     } },
   TC.provisions({ row = 2 }),
@@ -89,6 +124,9 @@ local nodes = {
       { id = "feral", name = "Feral", icon = "ability_racial_bearform",
         text = ("Clearcasting also gives +%d Combo."):format(DT.combo),
         hooks = {
+          onDruidCycle = function(c)
+            if form(c) ~= "cat" and earnsShiftBonus(c) then Combat.gainRes(c, DT.combo, "talent") end
+          end,
           onStatusApplied = function(c, src, unit, id)
             if id == "clearcasting" and unit == c.player and not c.result then
               Combat.gainRes(c, DT.combo, "talent")
@@ -97,10 +135,25 @@ local nodes = {
         } },
       { id = "balance", name = "Balance", icon = "spell_nature_starfall",
         text = ("End of turn in Moonkin: deal %d more to each enemy."):format(DT.pulse),
+        hooks = {
+          onTurnEnd = function(c)
+            if c.cls.permanentForm and form(c) ~= "moonkin" then
+              Combat.strike(c, "balance", DT.pulse, "all", "moonkin_pulse", nil, { kind = "other" })
+            end
+          end,
+        },
         const = { PULSE_BONUS = function(v) return v + DT.pulse end } },
       { id = "restoration", name = "Restoration", icon = "spell_nature_healingtouch",
         text = ("Regen you gain is %d higher."):format(DT.regen),
         hooks = {
+          onHeal = function(c)
+            local ctx = c.cardCtx
+            if c.cls.permanentForm == "tree" and ctx and not ctx.potion and not ctx.restoredBond
+              and ctx.target and ctx.target.side == "ally" then
+              ctx.restoredBond = true
+              ns.Party.bond(c, ctx.target, 3, 2)
+            end
+          end,
           applySelf = function(c, src, v, id)
             if id == "regen" then return v + DT.regen end
             return v
@@ -117,6 +170,9 @@ local nodes = {
   { id = "shapeshifters_ward", row = 3, ranks = 1, name = "Shapeshifter's Ward", icon = "spell_nature_enchantarmor",
     text = { ("The first form change each turn: gain %d Absorb."):format(DT.ward[1]) },
     hooks = {
+      onDruidCycle = function(c, src)
+        if earnsShiftBonus(c) then Combat.gainBlock(c, c.player, DT.ward[src.rank]) end
+      end,
       onShift = function(c, src)
         if c.cls.shifts == 1 and not c.result then Combat.gainBlock(c, c.player, DT.ward[src.rank]) end
       end,
@@ -128,6 +184,11 @@ local nodes = {
     text = { ("%s each turn %s free."):format(
         DT.masterFree == 1 and "One more form change" or (DT.masterFree .. " more form changes"),
         DT.masterFree == 1 and "is" or "are") },
+    hooks = {
+      onDruidCycle = function(c)
+        if c.cls.cycles == 3 then Combat.gainRes(c, DT.masterFree, "talent") end
+      end,
+    },
     const = { TAX_FREE = function(v) return v + DT.masterFree end } },
   TC.veteransArsenal({ row = 4 }),
   -- Une fois par expédition (exp.talentState.survival, repris du combat par l'expédition). Rebirth reste le Last

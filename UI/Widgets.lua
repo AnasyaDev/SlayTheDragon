@@ -441,6 +441,11 @@ local lastSound = {}
 function W.sound(key)
   local name = Art.sounds[key]
   local id = name and SOUNDKIT and SOUNDKIT[name]
+  -- Certains clients n'ont pas les sons de butin des versions récentes.
+  if not id and SOUNDKIT then
+    local fallback = ({ legendary = "victory", epic = "pick", rare = "coin", boss = "bigHit" })[key]
+    if fallback then id = SOUNDKIT[Art.sounds[fallback]] end
+  end
   if not id or not PlaySound then return end
   local t = GetTime and GetTime() or 0
   if lastSound[key] and t - lastSound[key] < 0.08 then return end
@@ -1790,7 +1795,7 @@ function W.cardKeywords(d)
   -- (plaque lue sur une valeur, la forme : clé « form:bear », l'explication de cette forme)
   for _, p in ipairs(L.plates) do
     local word = L.plateWord(p, d)
-    if word then add(L.plateKey(p, d), p.n and word or nil, p.n and d[p.flag] or nil) end
+    if word and not (p.field == "form" and (d.artSource or Art.permanentForm())) then add(L.plateKey(p, d), p.n and word or nil, p.n and d[p.flag] or nil) end
   end
   -- texte : conditions nommées et conditions sur un état (« Name: »), puis états cités
   local text = d.text or ""
@@ -1916,6 +1921,12 @@ function W.fillCardTooltip(tt, id, up, extra)
     for _, l in ipairs(W.cardTextLines(u, Card.defById(id, lv))) do wrap(tt, l, 0.5, 1, 0.5) end
   end
   -- mots-clés : une ligne chacun, en bloc (séparé du reste par une ligne vide)
+  if shown.ruleHint then wrap(tt, shown.ruleHint, 1, 0.82, 0) end
+  if shown.faceHint and (not shown.facePath or (ns.Controller.exp() and ns.Controller.exp().legend == shown.facePath)) then
+    gold(tt, shown.faceHint)
+  end
+  local note = Art.formHint(shown)
+  if note and not (extra and extra.now == note) then gold(tt, note) end
   local kws = W.cardKeywords(shown)
   if #kws > 0 and tt:NumLines() > 0 then tt:AddLine(" ") end
   for i = 1, #kws do
@@ -1959,7 +1970,7 @@ function W.fillItemTooltip(tt, kind, id, extra)
   if kind == "relic" then
     local r = ns.Relics[id]
     tt:AddLine(r and r.name or tostring(id), 0.6, 0.8, 1)
-    if r and r.text then wrap(tt, r.text) end
+    if r and r.text then wrap(tt, Art.formNote(id) or r.text) end
   elseif kind == "potion" then
     local p = ns.Potions[id]
     tt:AddLine(p and p.name or tostring(id), 0.5, 1, 0.5)
@@ -2545,6 +2556,7 @@ function W.cardPills(d, base)
   for _, p in ipairs(ns.Language.plates) do
     local w = ns.Language.plateWord(p, d)
     if w and base and ns.Language.plateWord(p, base) ~= w then w = W.colorize(w, C.upGreen) end
+    if p.field == "form" then w = Art.formPlate(d) or w end
     if w then list[#list + 1] = w end
   end
   return list
@@ -2694,7 +2706,7 @@ W.BREAK_DANGLING = 12  -- ligne coupée après un petit mot (« the », « to »
 W.BREAK_BALANCE = 10   -- lignes d'une même clause inégales (écart rapporté à la largeur utile)
 local SMALL = { the = true, a = true, an = true, to = true, of = true, at = true, ["and"] = true,
   ["or"] = true, per = true, with = true, ["in"] = true, on = true, ["for"] = true, its = true }
-local NUMVERBS = { deal = true, heal = true, draw = true, pay = true, lose = true, spend = true,
+local NUMVERBS = { summon = true, deal = true, heal = true, draw = true, pay = true, lose = true, spend = true,
   cooldown = true, cost = true, costs = true }
 local COUNTED = { more = true, mana = true, damage = true, less = true }
 local NUMWORDS = { two = true, three = true, four = true, five = true, six = true, seven = true, eight = true }
@@ -3640,6 +3652,7 @@ function W.card(parent)
   b.markIcon:SetSize(0.2 * CW, 0.2 * CW)
   b.markIcon:SetPoint("CENTER", b.bg, "TOPRIGHT", -0.06 * CW, -0.06 * CW)
   b.markIcon:Hide()
+  local payY = {}
   -- goutte rouge du coût en PV (« Pay N HP. », toute classe) : disque et pointe vers le haut, liseré sombre, chiffre ;
   -- centre en haut du corps décalé de PAY_AT (maquette du Warlock validée le 14/12/2026), cachée sans coût en PV
   do
@@ -3649,6 +3662,7 @@ function W.card(parent)
     local function part(kind, sub, col, size, y)
       local t = kind == "disc" and W.disc(face, "ARTWORK", sub, col, 1) or W.rect(face, "ARTWORK", sub, col, 1)
       t:SetSize(size, size)
+      payY[t] = y
       t:SetPoint("CENTER", org, "TOP", at[1], y)
       if kind == "tip" and t.SetRotation then t:SetRotation(math.pi / 4) end
       t:Hide()
@@ -3659,6 +3673,7 @@ function W.card(parent)
       part("disc", 5, red, 2 * R, at[2]), part("tip", 5, red, R, tipY),
     }
     b.payText = W.label(face, "heavy", 12, C.text, "OVERLAY")
+    payY[b.payText] = at[2] + 0.5
     b.payText:SetPoint("CENTER", org, "TOP", at[1], at[2] + 0.5)
     b.payText:Hide()
     b.payDrop[#b.payDrop + 1] = b.payText
@@ -3688,6 +3703,19 @@ function W.card(parent)
   b.name:SetWidth(SC.name.len * CW)
   b.cost = W.label(face, "heavy", 14, C.costText, "OVERLAY")
   b.cost:SetPoint("CENTER", org, "TOPLEFT", SC.cost.cx * CW, -SC.cost.cy * CW)
+  -- Dans une main serrée, conserver la languette sur la moitié visible de la carte.
+  b.SetCostOffset = function(self, dx)
+    if (self.costOffset or 0) == dx then return end
+    self.costOffset = dx
+    for _, t in ipairs(self.payDrop) do
+      t:ClearAllPoints()
+      t:SetPoint("CENTER", org, "TOP", W.PAY_AT[1] + dx, payY[t])
+    end
+    self.cost:ClearAllPoints()
+    self.cost:SetPoint("CENTER", org, "TOPLEFT", SC.cost.cx * CW + dx, -SC.cost.cy * CW)
+    self.costTab:ClearAllPoints()
+    self.costTab:SetPoint("TOPLEFT", org, "TOPLEFT", P.card_cost[1] * CW + dx, -P.card_cost[2] * CW)
+  end
   -- carte épique : pas de coût (règle en jeu dès le début du combat) ; la languette violette porte « Epic »
   b.epicMark = W.label(face, "bold", 10, W.EPIC_MARK_COLOR, "OVERLAY")
   b.epicMark:SetPoint("CENTER", org, "TOPLEFT", SC.cost.cx * CW, -SC.cost.cy * CW)

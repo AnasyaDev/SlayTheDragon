@@ -259,7 +259,7 @@ function X.fire(exp, name, a, b, d)
   for i = 1, #relics do
     local r = ns.Relics[relics[i]]
     local h = r and r.run and r.run[name]
-    if h and h(exp, a, b) then return true end
+    if h and h(exp, a, b, d) then return true end
   end
   if exp.talents and talentFire(exp, name, a, b, d) then return true end
   local affixes = exp.affixes
@@ -774,6 +774,7 @@ X.placeNodeKinds = placeNodeKinds
 local function startAct(exp, act)
   exp.act = act
   local rng = act <= 1 and exp.rng.map or Rng.stream(exp.seed, "map:" .. tostring(exp.zone))
+  exp.bossId = ns.Bosses.pick(exp)
   exp.map = Map.generate(rng, act)
   placeNodeKinds(exp)
   -- case de quête de classe (docs/quetes.md) : après les cases de zone, par son propre flux
@@ -781,6 +782,7 @@ local function startAct(exp, act)
   exp.node = nil
   exp.path = {} -- nœuds visités dans l'acte, dans l'ordre (chemin parcouru, pour l'affichage)
   exp.floor = 0
+  ns.Roads.prepare(exp)
   exp.combatsInAct = 0
   exp.lastEnc = {}
   exp.skip = nil
@@ -800,8 +802,17 @@ end
 -- épique, PV max ; soin de X.ZONE_HEAL des PV max (crochet healOut) ; nouvelle carte ; la règle de zone, les
 -- ennemis, rencontres, décors et marchand deviennent ceux de la nouvelle zone (tout lit exp.zone). Phase
 -- « transit » : l'écran annonce la zone et le soin, { "continue" } mène à la carte.
+-- Seuls les décès persistent d'un combat à l'autre. Le combat ne doit
+-- conserver aucune référence à l'état de zone ni à la fiche du chapitre.
+function X.startParty(exp, loan)
+  exp.party = loan and U.copy(loan) or { members = { true, true, true } }
+  exp.party.dead = {}
+  exp.party.trial = loan and true or nil
+end
+
 local function enterZone(exp, zone)
   local from = exp.zone
+  if exp.party and zone ~= from then exp.party.dead = {} end
   exp.zone = zone
   startAct(exp, (exp.act or 1) + 1)
   local healed = heal(exp, floor(exp.maxHp * X.modify(exp, "zoneHeal", X.ZONE_HEAL)))
@@ -813,7 +824,7 @@ end
 X.enterZone = enterZone
 
 local function clearNode(exp)
-  if not exp.nodeCleared then
+  if exp.node and not exp.nodeCleared then
     exp.nodeCleared = true
     exp.stats.cleared = exp.stats.cleared + 1
   end
@@ -822,6 +833,8 @@ end
 local function leaveNode(exp)
   clearNode(exp)
   exp.reward, exp.shop, exp.event, exp.select = nil, nil, nil, nil
+  -- Une rencontre à l’arrivée ne visite aucune case de la nouvelle carte.
+  if not exp.node then return ns.Journeys.arrive(exp) end
   local node = exp.map.nodes[exp.node]
   if node.kind == "boss" then
     local nx = X.nextZone(exp)
@@ -830,7 +843,7 @@ local function leaveNode(exp)
     else
       finish(exp, "won")
     end
-  else
+  elseif not ns.Roads.tellStory(exp) then
     exp.phase = "map"
   end
 end
@@ -922,12 +935,18 @@ end
 
 local function endFight(exp)
   local c, f = exp.combat, exp.fight
+  if exp.review then ns.Defeat.capture(exp, c) end
   local p = c.player
   exp.hp = max(0, p.hp)
   exp.maxHp = p.maxHp
   if p.potions then exp.potions = U.copy(p.potions) end
   -- état d'expédition des talents (« une fois par expédition », Rage gardée) : repris du combat
   if c.tstate then exp.talentState = U.copy(c.tstate) end
+  if exp.party and c.party then
+    for i, unit in ipairs(c.party) do
+      if unit.dead and not unit.absent then exp.party.dead[i] = true end
+    end
+  end
   exp.combat, exp.fight = nil, nil
   -- épiques temporaires jouées : retirées du deck ; quête de classe : conditions lues sur les compteurs du combat
   -- (c.tally, docs/quetes.md)
@@ -967,16 +986,28 @@ local function startFight(exp, kind, pool, reward, extra)
       pool = kind
     end
   end
-  if kind == "combat" then exp.combatsInAct = exp.combatsInAct + 1 end
+  -- Une embuscade entre deux zones ne remplace pas un combat facile de la carte.
+  if kind == "combat" and not (exp.event and ns.Events[exp.event.id] and ns.Events[exp.event.id].arrival) then
+    exp.combatsInAct = exp.combatsInAct + 1
+  end
   -- extra.group : groupe imposé (liste d'ennemis, hors des groupes de la zone : le Doomguard d'une quête de classe)
   local list = extra and extra.group and { extra.group } or pools[pool]
   local rng = exp.rng.combat
   local idx = extra and extra.idx or (extra and extra.group and 1)
+  if exp.roads and not idx and (pool == "easy" or pool == "normal" or pool == "elite") then
+    list, idx = ns.Roads.draw(exp, pool, rng, list)
+  end
   if not idx then
     for _ = 1, 5 do
       idx = Rng.int(rng, 1, #list)
       if idx ~= exp.lastEnc[pool] then break end
     end
+  end
+  -- Conserver le tirage du flux de combat (graine et pioche historiques).
+  -- La carte a déjà désigné le groupe. Une ancienne partie garde le premier.
+  if pool == "boss" and not (extra and (extra.idx or extra.group)) then
+    local id = ns.Bosses.id(exp)
+    if id then idx = list[2] and list[2][1] == id and 2 or 1 end
   end
   exp.lastEnc[pool] = idx
   local seed = Rng.int(rng, 1, 2147483646)
@@ -986,12 +1017,16 @@ local function startFight(exp, kind, pool, reward, extra)
   exp.phase = "combat"
   local opts = { seed = seed, class = exp.class, hp = exp.hp, maxHp = exp.maxHp, deck = exp.deck,
     encounter = list[idx], relics = exp.relics, potions = U.copy(exp.potions), affixes = exp.affixes,
-    stats = exp.combatStats, quiet = exp.quiet, zone = exp.zone, kind = kind,
+    stats = exp.combatStats, quiet = exp.quiet, zone = exp.zone, kind = kind, mode = exp.mode,
     mods = extra and extra.mods or nil, start = exp.nextCombat, tally = X.wantsTally(exp) or nil,
     -- talents figés au départ (copies : l'état du combat est sauvegardé dans exp, sans table partagée)
     talents = exp.talents and U.copy(exp.talents) or nil,
     tstate = exp.talents and U.copy(exp.talentState or {}) or nil }
+  if exp.party then opts.party = exp.party end
   exp.nextCombat = nil
+  local weather = ns.Roads.phenomenon(exp)
+  opts.phenomenon = weather ~= nil
+  opts.weatherRule = weather and weather.rule
   X.fire(exp, "onFightStart", exp.fight, opts)
   exp.combat = Combat.new(opts)
   if exp.combat.result then endFight(exp) end
@@ -1134,8 +1169,8 @@ X.CONDITIONS = {
       return "Requires the card " .. (d and d.name or tostring(id)) .. "."
     end },
   key = {
-    test = function(exp, n) return (exp.key or 0) >= n end,
-    text = function(n) return ("Mythic Keystone +%d or higher."):format(n) end },
+    test = function(exp, n) return ns.Meta.isHeroic(exp.mode) or (exp.key or 0) >= n end,
+    text = function() return "Heroic difficulty." end },
   flag = {
     test = function(exp, name) return X.hasFlag(exp, name) end,
     text = function() return "Not yet." end },
@@ -1332,6 +1367,7 @@ local function openEvent(exp, forced)
   local rolls = {}
   for ci, ch in ipairs(ev.choices) do rolls[ci] = rollEffects(exp, rng, ch.effects) end
   exp.event = { id = id, rolls = rolls, chosen = false }
+  if ev.secret then exp.event.offer = ns.Roads.offer(exp) end
 end
 X.openEvent = openEvent
 
@@ -1341,6 +1377,9 @@ function X.eventText(exp)
   local ev = exp.event and exp.event.id and ns.Events[exp.event.id]
   if not ev then return "" end
   local text = ev.text or ""
+  if ev.secret and exp.mode == "mythic" then
+    text = (ev.mythicText or text) .. " Mythic escort: " .. ns.Enemies[ns.Roads.secrets[exp.zone].escort].name .. "."
+  end
   if not text:find("%s", 1, true) and not text:find("%g", 1, true) then return text end
   local names
   for _, rolls in ipairs(exp.event.rolls or {}) do
@@ -1427,6 +1466,21 @@ function X.eventOptions(exp)
         hidden = ch.hidden and true or false, disabled = not ok or nil,
         reason = not ok and (X.EVENT_REASONS[why] or why) or nil,
         chosen = exp.event.chosen == i or nil }
+      if exp.event.offer then
+        local opt, id = list[#list], exp.event.offer[i]
+        if id then
+          opt.label, opt.outcome, opt.relic = ns.Relics[id].name, ns.Relics[id].text, id
+        else
+          local elite = exp.map.nodes[exp.node].kind == "elite"
+          local state = exp.zs and exp.zs[exp.zone]
+          local wanted = elite and state and state.wanted
+          if wanted then
+            opt.outcome = "Hunt " .. wanted.name .. " for the posted bounty."
+          else
+            opt.outcome = elite and "Fight the original elite." or "Fight the original group."
+          end
+        end
+      end
     end
   end
   return list
@@ -1522,6 +1576,9 @@ local function applyEvent(exp, ci)
   if follow and follow.kind == "event" then
     -- rencontre enchaînée : une réponse qui enchaîne ne donne pas de récompense (la mettre dans la suivante)
     openEvent(exp, follow.id)
+  elseif follow and follow.kind == "roadShop" then
+    openShop(exp)
+    ns.Journeys.discount(exp.shop, follow.discount)
   elseif follow and follow.kind == "fight" then
     -- Récompense du combat : tirée à l'entrée, plus le bonus et l'or de la réponse.
     local r = follow.reward
@@ -1541,6 +1598,9 @@ end
 -- Entrée dans un nœud ----------------------------------------------------------
 
 local function enterNode(exp, id)
+  local gate = ns.Roads.gate(exp)
+  exp.skip = nil
+  if gate then exp.secretAvailable = nil end
   local node = exp.map.nodes[id]
   exp.node = id
   exp.path = exp.path or {}
@@ -1551,7 +1611,9 @@ local function enterNode(exp, id)
   v[node.kind] = (v[node.kind] or 0) + 1
   X.fire(exp, "onNodeEnter", node)
   local k = node.kind
-  if k == "combat" or k == "elite" or k == "boss" then
+  if id == gate then
+    openEvent(exp, ns.Roads.secrets[exp.zone].event)
+  elseif k == "combat" or k == "elite" or k == "boss" then
     startFight(exp, k)
   elseif k == "campfire" then
     exp.phase = "campfire"
@@ -1576,7 +1638,7 @@ end
 -- Une expédition commence à Westfall et traverse les zones dans l'ordre de la campagne jusqu'à la dernière
 -- (décision du joueur, 14/11/2026). zone et lastZone ne servent qu'aux tests et à la simulation (isoler une zone).
 -- opts : seed, class ("priest"), zone (zone de départ, défaut : la première), lastZone (zone dont le boss
---        termine l'expédition, défaut : la dernière de la campagne), key (0..5),
+--        termine l'expédition, défaut : la dernière de la campagne), mode ("normal", "heroic", "mythic"), key (archives),
 --        unlocks = { level = 1..7 (palier de contenu de la classe), common = 0..7 (palier commun du compte),
 --                    won = { [zone] = meilleure clé gagnée par la classe },
 --                    talents = { [nœud] = rang }, spec = voie (arbre de la classe ; absent = aucun talent) }
@@ -1596,16 +1658,23 @@ function X.new(opts)
   if not cdef then error("unknown class: " .. tostring(class)) end
   local unlock = opts.unlocks or {}
   local key = opts.key or 0
+  if opts.mode and (key ~= 0 or not ns.Meta.modeName(opts.mode)) then error("invalid mode") end
   local zone = opts.zone or ns.Zone.FIRST
   if not ns.Zones[zone] then error("unknown zone: " .. tostring(zone)) end
   -- zone hors de la campagne (zone factice des tests) : elle seule
   local zo = ns.Zone.order(zone)
+  if opts.bosses and opts.bosses ~= "classic" and opts.bosses ~= "mixed" and opts.bosses ~= "alternate" then
+    error("invalid bosses: " .. tostring(opts.bosses))
+  end
   local lastZone = opts.lastZone or (zo and ns.Zone.ORDER[#ns.Zone.ORDER] or zone)
   local lo = ns.Zone.order(lastZone)
   if not ns.Zones[lastZone] or (zo and lo and lo < zo) then error("bad last zone: " .. tostring(lastZone)) end
   local exp = {
-    version = X.VERSION, seed = seed, class = class, zone = zone, key = key,
-    startZone = zone, lastZone = lastZone, beaten = {},
+    version = X.VERSION, seed = seed, class = class, zone = zone, key = key, mode = opts.mode,
+    startZone = zone, lastZone = lastZone, beaten = {}, bosses = opts.bosses or "mixed",
+    roads = opts.roads ~= false,
+    weatherStories = opts.roads ~= false and opts.weatherStories ~= false,
+    journeys = opts.journeys ~= false and ns.Journeys.enabled,
     affixes = ns.Meta.affixesFor(key),
     unlock = { level = unlock.level or 1, common = unlock.common or 0, won = U.copyMap(unlock.won or {}) },
     -- act : rang de la zone en cours dans l'expédition (1 = la zone de départ) ; acts : zones à traverser
@@ -1667,6 +1736,7 @@ function X.new(opts)
     if not (d and d.rarity == "legendary" and d.class == class) then
       error("not a legendary card of this class: " .. tostring(opts.path))
     end
+    if d.party then X.startParty(exp) end
     exp.legend = opts.path -- (exp.path : nœuds visités de la zone, autre champ)
     exp.deck[#exp.deck + 1] = { id = opts.path, up = false }
   end
@@ -1764,7 +1834,6 @@ H.map = {
   path = function(exp, a)
     local id = a[2]
     if not U.indexOf(X.nextNodes(exp), id) then return false, "path" end
-    exp.skip = nil
     enterNode(exp, id)
     return true
   end,
@@ -2003,7 +2072,7 @@ H.select = {
 H.transit = {
   continue = function(exp)
     exp.transit = nil
-    exp.phase = "map"
+    ns.Journeys.arrive(exp)
     return true
   end,
 }
@@ -2177,9 +2246,9 @@ end
 function X.summary(exp)
   local s = exp.stats
   return {
-    result = exp.result, class = exp.class, zone = exp.zone, key = exp.key, seed = exp.seed,
+    result = exp.result, class = exp.class, zone = exp.zone, key = exp.key, mode = exp.mode, seed = exp.seed,
     act = exp.act, floor = exp.floor, cleared = s.cleared, elites = s.elites, bosses = s.bosses,
-    beaten = U.copyArr(exp.beaten or {}),
+    beaten = U.copyArr(exp.beaten or {}), bossId = ns.Bosses.id(exp),
     hp = exp.hp, maxHp = exp.maxHp, gold = exp.gold, goldEarned = s.goldEarned,
     deck = U.copy(exp.deck), relics = U.copyArr(exp.relics), killedBy = exp.killedBy,
     legend = exp.legend, quest = exp.quest and U.copy(exp.quest) or nil,

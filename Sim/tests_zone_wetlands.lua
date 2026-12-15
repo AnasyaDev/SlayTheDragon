@@ -433,7 +433,7 @@ return function(T)
   test("Wetlands jouable : groupes (easy, normal, elite, boss, rencontres), décors, nom", function()
     assert(ns.Zone.playable("wetlands"))
     local pools = ns.Encounters.wetlands
-    eq(#pools.easy, 4); eq(#pools.normal, 6); eq(#pools.elite, 3); eq(#pools.boss, 1)
+    eq(#pools.easy, 4); eq(#pools.normal, 6); eq(#pools.elite, 3); eq(#pools.boss, 2)
     for k, list in pairs(pools) do
       for _, grp in ipairs(list) do for _, id in ipairs(grp) do assert(E[ns.Combat.specId(id)], k .. " " .. tostring(id)) end end
     end

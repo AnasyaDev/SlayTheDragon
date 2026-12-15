@@ -33,7 +33,7 @@ end
 -- Siphon Life (§ 1.3) : hors du deck, lancée depuis son emplacement, rejouable tant qu'il reste mana et Soul
 -- Shards ; pas d'amélioration au feu de camp (Soul Siphon : SIPHON_PER_SHARD 6).
 card("siphon_life", {
-  level = 1, name = "Siphon Life", cost = 1, type = "skill", school = "shadow", rarity = "basic", path = "start",
+  level = 1, name = "Siphon Life", siphon = true, cost = 1, type = "skill", school = "shadow", rarity = "basic", path = "start",
   classSpell = true, noReward = true, minRes = 1,
   effects = { { "surge" }, { "siphon" } },
   text = "Surge: heal equal to the DoT on all enemies, up to 5 per Soul Shard.",
@@ -224,7 +224,7 @@ card("spell_lock", {
 local function soulLinkHooks(n)
   return {
     surgeKeep = function(c, power, v, ctx)
-      if ctx and ctx.spell and ctx.def and ctx.def.id == "siphon_life" then return v + n end
+      if ctx and ctx.spell and ctx.def and ctx.def.siphon then return v + n end
       return v
     end,
   }
@@ -414,7 +414,7 @@ end
 -- Chapitre 1 (Westfall) : gagner un combat sans jouer d'Attack, le grimoire dans le deck : il devient Summon Doomguard.
 questItem("sealed_grimoire", {
   name = "Sealed Grimoire", school = "shadow", path = "affliction",
-  text = "Quest.\nIt opens for a warlock who wins without striking.",
+  text = "Quest.\nIt opens for one who fells an elite or a boss without striking.",
 })
 
 -- Chapitre 3 (Swamp of Sorrows) : réponse « Draw the circle » au feu de camp (15 PV, combat contre un Doomguard).
@@ -466,7 +466,7 @@ card("major_soulstone", {
 })
 
 -- Everlasting Affliction : légendaire de l'histoire (fin du chapitre 3). Tout coup de l'effet « damage » d'une carte
--- jouée (Attack, Cast résolue, « to all ») sur un ennemi est posé en DoT du même montant à la place (crochet
+-- jouée (Attack, Cast résolue, « to all ») sur un ennemi est posé en DoT à 35 % (arrondi au plus proche, minimum 1) à la place (crochet
 -- convertHit : le coup n'est pas porté) ; ni les démons, ni les potions, ni le sort de classe. DoT posé par
 -- applyStatus : sans le bonus de Soul Shard (réservé à « Apply DoT N ») ni la Specialization. Cas tranchés :
 -- docs/quetes.md, « Everlasting Affliction ».
@@ -476,12 +476,13 @@ card("everlasting_affliction", {
   deckHooks = {
     convertHit = function(c, src, v, t, ctx)
       if not v or v <= 0 or not t or t.side ~= "enemy" or not ctx or ctx.potion or not ctx.def then return v end
-      Combat.applyStatus(c, t, "pain", v)
-      if c.stats then Combat.zstat(c, "everlastingDot", v) end
+      local dot = ns.Warlock.afflictionDot(v)
+      Combat.applyStatus(c, t, "pain", dot)
+      if c.stats then Combat.zstat(c, "everlastingDot", dot) end
       return false
     end,
   },
-  text = "Legendary.\nCard damage is applied as DoT instead.",
+  text = "Legendary.\nCard hits become DoT equal to 35% of damage (min 1).",
 })
 
 -- Bibelots du Warlock (class = "warlock" : tirés seulement pour lui) ---------------------------------------
@@ -542,14 +543,14 @@ relic("black_book", {
 -- Infernal Stone : la première Siphon Life de chaque tour (sort de classe : crochet « spellCost »).
 relic("infernal_stone", {
   level = 7, name = "Infernal Stone", rarity = "rare",
-  text = "The first Siphon Life each turn costs 0.",
+  text = "The first class spell each turn costs 0.",
   hooks = {
     spellCost = function(c, src, v, d)
-      if d and d.id == "siphon_life" and c.relicState.infernal_stone ~= c.round then return 0 end
+      if d and d.classSpell and c.relicState.infernal_stone ~= c.round then return 0 end
       return v
     end,
     onClassSpell = function(c, src, inst)
-      if inst.id == "siphon_life" then c.relicState.infernal_stone = c.round end
+      c.relicState.infernal_stone = c.round
     end,
   },
 })

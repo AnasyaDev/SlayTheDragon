@@ -83,6 +83,36 @@ return function(ns, Bots, SE)
 
   local function tri(n) return n * (n + 1) / 2 end
 
+  -- Cataclysm soigne même sans DoT. Une marque libre permet de préparer
+  -- une incantation au prochain tour. Les sorts réservés sont déjà valorisés
+  -- par Bots.castValue, les marques correspondantes seront consommées.
+  local function sunValue(c, shards)
+    local brands = 0
+    for _, e in ipairs(c.enemies) do
+      if not e.dead then brands = brands + Warlock.freeBrands(c, e) end
+    end
+    local healing = Combat.modify(c, "heal", shards * Warlock.perShard(c))
+    local hp = min(healing, c.player.maxHp - c.player.hp + WB.SOON)
+    return WB.CASH_SURE * (hp * W.hp + (brands * 12 + min(2, shards) * 8) * W.enemyHp)
+  end
+
+  local baseKey = cr.botKey
+  cr.botKey = function(c)
+    local key = baseKey(c)
+    if not c.spell or c.spell.id ~= "cataclysm" then return key end
+    local s, p = c.cls, c.player
+    local parts = { key, s.ashen or 0, s.paid or 0, s.brim and 1 or 0, s.legendRound == c.round and 1 or 0 }
+    for _, e in ipairs(c.enemies) do parts[#parts + 1] = e.mem.cinders or 0 end
+    if p.cast then parts[#parts + 1] = p.cast.target or 0 end
+    if p.castMore then
+      for _, cast in ipairs(p.castMore) do
+        parts[#parts + 1] = cast.card.id
+        parts[#parts + 1] = cast.target or 0
+      end
+    end
+    return table.concat(parts, ":")
+  end
+
   -- Valeur des Soul Shards gardés (unités de W) ; afterTicks : les tics du prochain tour ennemi sont à venir.
   function WB.shardValue(c, afterTicks)
     local p = c.player
@@ -144,7 +174,13 @@ return function(ns, Bots, SE)
     local v = prevValue and prevValue(c, W2) or 0
     local p = c.player
     local ticked = c.step == "enemy"
-    v = v + WB.shardValue(c, not ticked) - (p.res or 0) * Bots.resValue(c)
+    if c.spell and c.spell.id == "implosion" then
+      v = v + Warlock.imps(c) * Warlock.impDamage(c) * W.enemyHp
+    elseif c.spell and c.spell.id == "cataclysm" then
+      v = v + sunValue(c, p.res) - p.res * Bots.resValue(c)
+    else
+      v = v + WB.shardValue(c, not ticked) - (p.res or 0) * Bots.resValue(c)
+    end
     v = v + maleficValue(c, ticked)
     local low = WB.LOW * p.maxHp
     if p.hp < low then v = v - (low - p.hp) * W.hp * WB.LOW_W end

@@ -35,17 +35,30 @@ local function texts(ranks, f)
   return t
 end
 
-local function isCard(d, id) return d ~= nil and d.id == id end
+local function isCard(d, id) return d ~= nil and (d.id == id or d.original == id) end
 
 local nodes = {
   -- Rangée 1 (ouverte d'emblée) ----------------------------------------------------------------------------------
   TC.toughness({ row = 1, ranks = 3, hp = WT.hp }),
   -- crochet « apply » (état, cible, carte) : après le bonus de Soul Shards de la classe
   { id = "improved_corruption", row = 1, ranks = 3, name = "Improved Corruption", icon = "spell_shadow_plaguecloud",
-    text = texts(3, function(r) return ("Corruption applies %d more DoT."):format(WT.corruption * r) end),
+    text = texts(3, function(r)
+      local bonus = WT.corruption * r
+      return ("Corruption adds %d DoT per Soul Shard (max %d). Cinder Brand +%d damage. Imp Hatchery +%d %s."):format(
+        WT.corruption, bonus, bonus, r, r == 1 and "Imp" or "Imps")
+    end),
     hooks = {
+      damage = function(c, src, v, dst, d)
+        if d and d.original == "corruption" and d.school == "fire" then return v + WT.corruption * src.rank end
+        return v
+      end,
+      impCount = function(c, src, v, d)
+        return isCard(d, "corruption") and (v + src.rank) or v
+      end,
       apply = function(c, src, v, state, t, d)
-        if state == "pain" and v > 0 and isCard(d, "corruption") then return v + WT.corruption * src.rank end
+        if state == "pain" and v > 0 and isCard(d, "corruption") then
+          return v + WT.corruption * math.min(src.rank, c.player.res or 0)
+        end
         return v
       end,
     } },
@@ -79,7 +92,7 @@ local nodes = {
   -- Rangée 2 (5 points) -----------------------------------------------------------------------------------------
   -- chaque Siphon Life (aucune limite par tour) ; texte du sort : Warlock.siphonText(c), Combat.spellText(c)
   { id = "soul_siphon", row = 2, ranks = 1, name = "Soul Siphon", icon = "spell_shadow_lifedrain",
-    text = { ("Siphon Life heals up to %d per Soul Shard."):format(ns.Warlock.SIPHON_PER_SHARD + WT.siphon) },
+    text = { ("Siphon Life, Implosion and Cataclysm heal up to %d per Soul Shard."):format(ns.Warlock.SIPHON_PER_SHARD + WT.siphon) },
     const = { SIPHON_PER_SHARD = function(v) return v + WT.siphon end } },
   { id = "improved_shadow_bolt", row = 2, ranks = 1, name = "Improved Shadow Bolt", icon = "spell_shadow_shadowbolt",
     text = { ("Shadow Bolt deals %d more."):format(WT.shadowBolt) },
@@ -114,10 +127,11 @@ local nodes = {
         } },
       -- comme Eradication : coups des cartes Attack sur un ennemi qui porte du DoT
       { id = "destruction", name = "Destruction", icon = "spell_fire_soulburn",
-        text = ("Attacks deal %d more to an enemy with DoT."):format(WT.destruction),
+        text = ("Attacks deal %d more against enemies with DoT or a brand."):format(WT.destruction),
         hooks = {
           damage = function(c, src, v, dst, d)
-            if d and d.type == "attack" and dst and dst.side == "enemy" and (dst.st.pain or 0) > 0 then
+            if d and d.type == "attack" and dst and dst.side == "enemy"
+              and ((dst.st.pain or 0) > 0 or (dst.mem.cinders or 0) > 0 or (c.cardCtx and c.cardCtx.branded)) then
               return v + WT.destruction
             end
             return v

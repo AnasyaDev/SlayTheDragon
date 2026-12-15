@@ -154,11 +154,11 @@ test("arbre du Warlock : 14 nœuds, 24 points, 4 rangées, un Specialization, or
   eq(t.byId.specialization.byChoice.demonology.name, "Demonology")
   eq(t.byId.specialization.byChoice.destruction.name, "Destruction")
   -- textes par rang (fiche § 7)
-  eq(t.byId.improved_corruption.text[2], "Corruption applies 2 more DoT.")
+  eq(t.byId.improved_corruption.text[2], "Corruption adds 1 DoT per Soul Shard (max 2). Cinder Brand +2 damage. Imp Hatchery +2 Imps.")
   eq(t.byId.nightfall.text[1], "The first Malefic Grasp each combat costs 0.")
   eq(t.byId.nightfall.text[2], "Malefic Grasp costs 0.")
   eq(t.byId.improved_demon_skin.text[3], "Demon Skin grants 3 more Absorb.")
-  eq(t.byId.soul_siphon.text[1], "Siphon Life heals up to 6 per Soul Shard.")
+  eq(t.byId.soul_siphon.text[1], "Siphon Life, Implosion and Cataclysm heal up to 6 per Soul Shard.")
   eq(t.byId.improved_shadow_bolt.text[1], "Shadow Bolt deals 2 more.")
   eq(t.byId.grim_ward.text[1], "The first card each turn that costs HP: gain 2 Absorb.")
   eq(t.byId.fel_domination.text[1], "The first Demon card each combat costs 0.")
@@ -167,7 +167,7 @@ test("arbre du Warlock : 14 nœuds, 24 points, 4 rangées, un Specialization, or
   eq(t.byId.unending_resolve.text[3], "Once per expedition, a hit that would kill you leaves you at 1 HP with 20 Absorb.")
   eq(t.byId.specialization.byChoice.affliction.text, "Cards that apply DoT to all apply 1 more to each.")
   eq(t.byId.specialization.byChoice.demonology.text, "Demons count 1 more Soul Shard.")
-  eq(t.byId.specialization.byChoice.destruction.text, "Attacks deal 1 more to an enemy with DoT.")
+  eq(t.byId.specialization.byChoice.destruction.text, "Attacks deal 1 more against enemies with DoT or a brand.")
 end)
 
 test("rangées ouvertes à 0, 5, 10 et 16 points dépensés", function()
@@ -261,13 +261,26 @@ end)
 ---------------------------------------------------------------------------
 -- Nœuds du Warlock
 ---------------------------------------------------------------------------
-test("Improved Corruption : Corruption pose 1 DoT de plus par rang (après le bonus de Soul Shards), pas les autres cartes", function()
+test("Improved Corruption : le bonus est limité par les fragments après paiement et par le rang", function()
   for r = 0, 3 do
     local c = wcombat(r > 0 and { improved_corruption = r } or nil, nil, { "corruption", "corruption" })
     play(c, "corruption", 1)
-    -- 3 + 1 (le Soul Shard que la carte vient de payer) + r
-    eq(c.enemies[1].st.pain, 3 + 1 + WT.corruption * r, "rang " .. r)
+    -- Le paiement de la carte peut compléter le premier fragment.
+    eq(c.enemies[1].st.pain, 3 + 1 + WT.corruption * math.min(r, 1), "premier fragment, rang " .. r)
+    local first = c.enemies[1].st.pain
+    play(c, "corruption", 1)
+    eq(c.enemies[1].st.pain, first + 3 + 2 + WT.corruption * math.min(r, 2), "deux fragments, rang " .. r)
   end
+  local demo = Combat.new({ class = "warlock", hp = 40, maxHp = 70, encounter = { "tdw_dummy" },
+    talents = entries({ improved_corruption = 3 }), deck = { { id = "legion_call" }, { id = "corruption" } } })
+  demo.cls.imps = 0 -- isoler le talent sans atteindre le plafond de six
+  play(demo, "legion_corruption")
+  eq(demo.player.res, 1)
+  eq(WL.imps(demo), 5, "Imp Hatchery conserve les trois rangs")
+  local full = wcombat({ improved_corruption = 3 }, nil, { "corruption" })
+  full.player.res = 2
+  play(full, "corruption", 1)
+  eq(full.enemies[1].st.pain, 3 + 3 + WT.corruption * 3, "trois fragments, bonus complet")
   local u = wcombat({ improved_corruption = 3 }, nil, { "unstable_affliction" })
   play(u, "unstable_affliction", 1)
   eq(u.enemies[1].st.pain, 6 + 1, "Unstable Affliction : sans bonus")
@@ -329,7 +342,7 @@ test("Soul Siphon : SIPHON_PER_SHARD 5 -> 6 lu sur le combat, texte de Siphon Li
   eq(WL.SIPHON_PER_SHARD, 5, "module intact")
   eq(ns.Cards.siphon_life.text, WL.siphonText(nil), "fiche tirée de la constante")
   eq(ns.Cards.siphon_life.text, "Surge: heal equal to the DoT on all enemies, up to 5 per Soul Shard.")
-  eq(node("soul_siphon").text[1], ("Siphon Life heals up to %d per Soul Shard."):format(WL.SIPHON_PER_SHARD + WT.siphon))
+  eq(node("soul_siphon").text[1], ("Siphon Life, Implosion and Cataclysm heal up to %d per Soul Shard."):format(WL.SIPHON_PER_SHARD + WT.siphon))
 end)
 
 test("Improved Shadow Bolt : Shadow Bolt fait 2 de plus, pas Haunt", function()

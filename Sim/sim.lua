@@ -38,6 +38,8 @@
 --   path=<légendaire>|none : voie de départ des quêtes de classe (docs/quetes.md) : la carte légendaire de la
 --     classe au deck dès le départ (none : aucune) ; une valeur qui n'est pas l'id d'une carte légendaire garde le
 --     sens ci-dessus (voie de cartes).
+--   mode=normal|heroic|mythic : difficulté, sans clé. Le simulateur ignore le verrou du compte.
+--   bosses=mixed|classic|alternate : tirage normal, boss historiques ou seconds boss (runner=expedition).
 --   quest=on|off : quête de classe du compte simulé (défaut off : expéditions d'avant les quêtes) ; questdone=N :
 --     chaque histoire de la classe a déjà N chapitres acquis (chapitre N + 1 offert, cartes débloquées par les
 --     chapitres 1..N proposables). Rapport : « Quêtes de classe » (offerte = case posée sur une carte atteinte,
@@ -538,11 +540,11 @@ local function runRange(from, to)
     local rec
     if opts.runner == "expedition" then
       rec = ns.SimExpedition.play({ seed = seed0 * 1000003 + i, bot = opts.bot or "heuristic",
-        pick = opts.pick or "rated", cap = tonumber(opts.cap or 400), key = tonumber(opts.key or 0),
+        pick = opts.pick or "rated", cap = tonumber(opts.cap or 400), key = tonumber(opts.key or 0), mode = opts.mode,
         meta = opts.meta or "start", class = opts.class, force = force, level = tonumber(opts.level),
         hp = tonumber(opts.hp), path = not legendaryPath and opts.path or nil, zones = tonumber(opts.zones),
         zone = opts.zone, legendary = legendaryPath ~= "none" and legendaryPath or nil, quest = opts.quest == "on",
-        questDone = tonumber(opts.questdone),
+        questDone = tonumber(opts.questdone), bosses = opts.bosses,
         startZone = opts.startzone, maxZone = opts.maxzone, talents = talents, spec = spec,
         epic = opts.epic ~= "" and opts.epic or nil, human = human, fightBot = opts.fightbot })
     else
@@ -980,8 +982,9 @@ local function report(a, title)
   if opts.runner == "expedition" then
     local zones = tonumber(opts.zones) or (opts.meta == "exalted" and 7 or 0)
     local from = opts.startzone or opts.zone or ns.Zone.FIRST
-    out(("Expédition : %s -> %s, clé +%d, zones gagnées %d, niveau de classe %d"):format(from, lastZone,
-      tonumber(opts.key or 0), zones, tonumber(opts.level or 7)))
+    out(("Expédition : %s -> %s, %s, zones gagnées %d, niveau de classe %d"):format(from, lastZone,
+      opts.mode or ("clé +" .. (opts.key or 0)), zones, tonumber(opts.level or 7)))
+    out("Sélection des boss : " .. (opts.bosses or "mixed"))
     -- talents imposés (tree=, talents=, spec=) : points et rangs dans l'ordre de l'arbre
     if opts.tree or opts.talents then
       local map, spec = simTalents(ns)

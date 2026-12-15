@@ -1,5 +1,5 @@
--- Harnais de l'interface de Blackrock Mountain (section « UZB » de Sim/ui_harness.lua) : accueil (zone
--- ouverte, titre « Dragonslayer »), écran Progress (titre), combat avec la mécanique visible (crans de
+-- Harnais de l'interface de Blackrock Mountain (section « UZB » de Sim/ui_harness.lua) : accueil
+-- (titre « Dragonslayer »), écran Progress (titre et zones), combat avec la mécanique visible (crans de
 -- phase, infobulle, ouverture remplacée et badge, ouverture différée « Next: »), règles de phase en
 -- fiche de l'ennemi (Invincible, Indomitable, Shadow of the Throne, Drakonid), phases du combat final, Class Call, rencontres
 -- (décor, personnage), Grim Guzzler, décors peints de la zone. Planches : build/snap/zone-blackrock*.svg
@@ -28,9 +28,6 @@ local function body(T)
   meta.flags["dragonslayer:priest"] = true
   H.slash("")
   clickOption("class:priest")
-  local o, so = T.option("zone:blackrock"), T.option("zone:steppes")
-  check("accueil : campagne du Prêtre, six boss battus, Blackrock Mountain pas encore atteinte",
-    o and o.status == "ahead" and so and so.status == "won" and so.farthest, o and o.status)
   local st = UI().current
   check("accueil : titre sous l'icône de la classe, « Priest — Dragonslayer »",
     st.className and st.className._text == "Priest — Dragonslayer", st.className and st.className._text)
@@ -48,6 +45,12 @@ local function body(T)
   check("Progress : « Priest — Dragonslayer » sous la barre de niveau", T.currentKind() == "classProgress"
     and cp.bar and cp.bar.detail._text == "Priest — Dragonslayer" and vis(cp.bar.detail), cp and cp.bar and tostring(cp.bar.detail._text))
   snap("zone-blackrock-progress", true)
+  clickOption("ptab:zones")
+  local zones = UI().step.zones
+  check("Progress : six boss battus, Blackrock Mountain pas encore atteinte",
+    zones[6].status == "won" and zones[7].status == "ahead"
+      and cp.campaign._text == "6 of 7 bosses defeated   ·   Furthest zone reached: Burning Steppes", cp.campaign._text)
+  clickOption("ptab:cards")
   -- Journal (« Log ») : même titre que l'accueil et Progress (Dragonslayer contre Nefarian, Veteran au niveau 7)
   clickOption("ui:meta")
   local function logDetail()

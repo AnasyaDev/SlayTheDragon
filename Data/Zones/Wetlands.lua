@@ -402,7 +402,7 @@ Declare.event("flagongut_fossil", {
   },
 })
 
--- Réservée aux clés hautes (comme les maraudeurs Rivepatte de Westfall).
+-- Rencontre héroïque (comme les maraudeurs Rivepatte de Westfall).
 Declare.event("stoutfist_banners", {
   name = "War Banners", zone = "wetlands", tier = 3,
   speaker = "Captain Stoutfist", npc = "stoutfist", scene = "camp",

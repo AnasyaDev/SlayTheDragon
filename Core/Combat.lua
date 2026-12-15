@@ -471,7 +471,7 @@ function Combat.loseHp(c, n, why)
   if n <= 0 then return 0 end
   stat(c, "hpLost", min(n, max(p.hp, 0)))
   p.hp = p.hp - n
-  if not c.quiet then log(c, { t = "damage", dst = "player", amount = n, absorbed = 0, loss = n, why = why }) end
+  if not c.quiet then log(c, { t = "damage", dst = "player", amount = n, absorbed = 0, loss = n, before = p.hp + n, why = why }) end
   if p.hp <= 0 then
     Combat.kill(c, p)
   else
@@ -688,7 +688,7 @@ local function tickPeriodic(c, unit)
   if regen and regen > 0 then
     -- Regen du joueur : valeur soignée (crochet « regenHeal », 0 = ne soigne pas : Echo of Light), puis
     -- notification « onRegenTick » (valeur du tic) ; la Regen baisse ensuite de 1 comme d'habitude
-    if unit.side == "player" then
+    if unit.side == "player" or unit.side == "ally" then
       local h = Combat.modify(c, "regenHeal", regen)
       if h > 0 then Combat.heal(c, unit, h) end
       if not c.result then Combat.fire(c, "onRegenTick", regen) end
@@ -852,7 +852,8 @@ function Combat.dealDamage(c, src, dst, amount, pierce, ctx)
   if foe and loss > 0 then loss = capAtPhase(c, dst, loss) end
   if dst.side == "player" then stat(c, "hpLost", min(loss, max(dst.hp, 0))) end
   dst.hp = dst.hp - loss
-  if not c.quiet then log(c, { t = "damage", src = uref(src), dst = uref(dst), amount = amount, absorbed = absorbed, loss = loss }) end
+  if not c.quiet then log(c, { t = "damage", src = uref(src), dst = uref(dst), amount = amount, absorbed = absorbed, loss = loss,
+    before = dst.side == "player" and dst.hp + loss or nil }) end
   if dst.hp <= 0 then
     Combat.kill(c, dst)
   elseif loss > 0 and foe then
@@ -877,9 +878,10 @@ function Combat.dealDamage(c, src, dst, amount, pierce, ctx)
 end
 
 -- Soin. Pour le joueur, un soin tenté (n > 0) émet « onHeal » (PV rendus, surplus au-delà du maximum).
-function Combat.heal(c, unit, n)
+function Combat.heal(c, unit, n, group)
   if unit.dead then return 0 end
-  if unit.side == "player" then n = Combat.modify(c, "heal", n) end
+  local friendly = unit.side == "player" or unit.side == "ally"
+  if friendly then n = Combat.modify(c, "heal", n) end
   local before = unit.hp
   unit.hp = min(unit.maxHp, unit.hp + n)
   local got = unit.hp - before
@@ -889,7 +891,15 @@ function Combat.heal(c, unit, n)
     -- soin réellement rendu (unité, PV) : Prayer of Mending, Corrupted Healing, Volchan
     if not c.result then Combat.zfire(c, "onUnitHeal", unit, got) end
   end
-  if unit.side == "player" and n > 0 and not c.result then Combat.fire(c, "onHeal", got, n - got) end
+  if friendly and n > 0 and not c.result then
+    if unit.side == "ally" and c.tally then c.tally.partyHeal = (c.tally.partyHeal or 0) + 1 end
+    -- Un soin de groupe ne déclenche les talents de soin qu'une fois par carte.
+    local ctx = group and c.cardCtx
+    if not ctx or not ctx.partyHealed then
+      if ctx then ctx.partyHealed = true end
+      Combat.fire(c, "onHeal", got, n - got)
+    end
+  end
   return got
 end
 
@@ -961,6 +971,11 @@ function Combat.kill(c, unit)
   unit.block = 0
   unit.dead = true
   if not c.quiet then log(c, { t = "death", unit = unit.uid }) end
+  if unit.side == "ally" then
+    if unit.idx == 1 then c.party.guard = nil end
+    return
+  end
+  if c.party and c.party.mark == unit.uid then c.party.mark = nil end
   local def = ns.Enemies[unit.id]
   if def.onDeath then def.onDeath(c, unit) end
   for i = 1, #c.enemies do
@@ -1069,6 +1084,7 @@ function Combat.forceIntent(c, e, move, opts)
   if now == nil then now = c.step == "play" end
   if now then
     e.intent = move
+    if c.party then ns.Party.announce(c, e) end
     e.interrupted = false
     e.mem.forced, e.mem.forcedLabel = nil, nil
     if not c.quiet then log(c, { t = "intent", unit = e.uid, move = move, forced = true }) end
@@ -1114,6 +1130,7 @@ function Combat.chooseIntent(c, e)
   local mv = moveOf(e.id, move)
   if not mv then error(e.id .. ": unknown move " .. tostring(move)) end
   e.intent = move
+  if c.party then ns.Party.announce(c, e) end
   e.interrupted = false
   if not c.quiet then log(c, { t = "intent", unit = e.uid, move = move }) end
   if mv.cast then Combat.zfire(c, "onEnemyCastStart", e, move) end
@@ -1284,10 +1301,12 @@ local function actionBody(c, e, a)
   local k = a[1]
   local p = c.player
   if k == "attack" then
+    if c.party and ns.Party.attack(c, e, a, false) then return end
     -- hors d'une intention (entrée de phase) : coups simples, sans Trap ni interruption
     for _ = 1, (a.times or 1) do
       local dmg = Combat.modify(c, "beforeHit", Combat.calcDamage(c, e, p, Combat.enemyBase(c, e, a)), e, a)
       if c.result or e.dead then return end
+      if c.partyTrace then ns.Party.record(c, e, 4, dmg) end
       Combat.dealDamage(c, e, p, dmg)
       if c.result or e.dead then return end
     end
@@ -1393,7 +1412,9 @@ local function executeMove(c, e)
     local k = a[1]
     -- action conditionnelle (cond) : sautée, sans Trap ni élan, si la condition est fausse
     if not a.cond or Combat.enemyTest(c, e, a.cond, a) then
-      if k == "attack" and #c.traps > 0 then
+      if c.cls.snare then
+        ns.Hunter.snareTrigger(c, e, mv, k, i)
+      elseif k == "attack" and #c.traps > 0 then
         -- Trap : la plus ancienne se déclenche avant les coups de cette attaque, sur l'attaquant
         Combat.triggerTrap(c, e)
       end
@@ -1405,12 +1426,14 @@ local function executeMove(c, e)
       local halt = false
       if k == "attack" then
         local total = 0
-        for _ = 1, (a.times or 1) do
+        local diverted = c.party and ns.Party.attack(c, e, a, true)
+        for _ = 1, (diverted and 0 or a.times or 1) do
           local dmg = Combat.calcDamage(c, e, p, Combat.enemyBase(c, e, a))
           -- coup subi avant réduction, coup par coup (Parry : avant l'Absorb) : le crochet peut réduire
           -- ou annuler le coup
           dmg = Combat.modify(c, "beforeHit", dmg, e, a)
           if c.result or e.dead then break end
+          if c.partyTrace then ns.Party.record(c, e, 4, dmg) end
           local loss, absorbed = Combat.dealDamage(c, e, p, dmg)
           total = total + loss
           if not c.result then Combat.fire(c, "afterHit", e, loss, absorbed) end
@@ -1706,7 +1729,7 @@ function Combat.trapLaunch(c, d, inst)
   return Combat.modify(c, "trapLaunch", false, d, inst) and true or false
 end
 
--- Cible demandée par une carte : « enemy » (champ target, ou Trap lancée au jeu) ou nil.
+-- Cible demandée par une carte : « enemy » (carte ou Trap lancée), « ally » ou nil.
 function Combat.targetOf(c, d, inst)
   if d.target == "enemy" then return "enemy" end
   if c and d.trap and Combat.trapLaunch(c, d, inst) then return "enemy" end
@@ -1715,7 +1738,8 @@ end
 
 -- c facultatif (sans lui, seule la définition compte : pas de Trap lancée).
 function Combat.needsTarget(inst, c)
-  return Combat.targetOf(c, Card.def(inst), inst) == "enemy"
+  local kind = Combat.targetOf(c, Card.def(inst), inst)
+  return kind == "enemy" or kind == "ally"
 end
 
 -- Coups légaux : liste de { indexMain, indexCible|nil, sansDépense|nil }. Une carte « Spend N » dont
@@ -1726,9 +1750,12 @@ function Combat.legalPlays(c)
     if Combat.canPlay(c, i) then
       local d = Card.def(c.hand[i])
       local both = d.spend and Combat.cardRes(c, d) >= d.spend
-      if Combat.targetOf(c, d, c.hand[i]) == "enemy" then
-        for j = 1, #c.enemies do
-          if not c.enemies[j].dead and Combat.castFits(c, d, c.hand[i], c.enemies[j]) then
+      local kind = Combat.targetOf(c, d, c.hand[i])
+      if kind == "enemy" or kind == "ally" then
+        for j = 1, (kind == "ally" and 4 or #c.enemies) do
+          local target
+          if kind == "ally" then target = ns.Party.unit(c, j) else target = c.enemies[j] end
+          if target and not target.dead and Combat.castFits(c, d, c.hand[i], target) then
             list[#list + 1] = { i, j }
             if both then list[#list + 1] = { i, j, true } end
           end
@@ -1856,6 +1883,7 @@ function Combat.resolveCard(c, inst, target, cast, spent)
     for _ = 1, n do
       if c.result then break end
       local t = target
+      if d.target == "ally" and (not t or t.dead) then t = c.player end
       if d.target == "enemy" and (not t or t.dead) then t = firstAlive(c) end
       if not c.quiet then log(c, { t = "replay", card = inst.uid }) end
       resolveEffects(c, inst, d, t, cast, spent, true)
@@ -1874,6 +1902,7 @@ function Combat.copyCard(c, inst, target)
   if c.result then return nil end
   local d = Card.def(inst)
   local t = target
+  if d.target == "ally" and (not t or t.dead or t.side == "enemy") then t = c.player end
   if d.target == "enemy" and (not t or t.dead) then t = firstAlive(c) end
   if not c.quiet then log(c, { t = "replay", card = inst.uid }) end
   return resolveEffects(c, inst, d, t, false, false, true)
@@ -1908,7 +1937,7 @@ function Combat.castFits(c, d, inst, target)
   return not d.cast or Combat.castCount(c) < Combat.castSlots(c) or Combat.isInstant(c, d, inst, false, target)
 end
 
--- Joue la carte n° idx de la main sur l'ennemi n° tIdx (si elle vise).
+-- Joue la carte n° idx de la main sur la cible n° tIdx (alliée ou ennemie selon la carte).
 -- opts.spend = false : « Spend N » n'est pas payé même si la ressource suffit (choix du joueur).
 -- Ordre : cible, puis tous les coûts payés maintenant (mana, « Pay N HP », « Spend N » si la
 -- ressource suffit et que le joueur le veut) — une carte Cast interrompue ne rend rien —, compteurs du
@@ -1917,20 +1946,27 @@ local playBody
 function Combat.play(c, idx, tIdx, opts)
   local ok, why = Combat.canPlay(c, idx)
   if not ok then return false, why end
+  -- Une cible disparue entre le survol et le clic ne doit pas ouvrir d'effet.
+  local ally
+  if Card.def(c.hand[idx]).target == "ally" then
+    ally = ns.Party.unit(c, tIdx)
+    if not ally or ally.dead then return false, "target" end
+  end
   local tok = fxBegin(c, "card")
-  local r1, r2 = playBody(c, idx, tIdx, opts)
+  local r1, r2 = playBody(c, idx, tIdx, opts, ally)
   fxEnd(c, tok)
   return r1, r2
 end
 
-playBody = function(c, idx, tIdx, opts)
+playBody = function(c, idx, tIdx, opts, target)
   local inst = c.hand[idx]
   local d = Card.def(inst)
-  local target
   local launch = d.trap and Combat.trapLaunch(c, d, inst)
   -- carte qui part en Cast sans l'être (crochet « castAs » (d, inst), faux par défaut : Inner Focus)
   local castAs = not d.cast and not d.trap and not d.power and Combat.modify(c, "castAs", false, d, inst) or false
-  if d.target == "enemy" or launch then
+  if d.target == "ally" then
+    if not Combat.castFits(c, d, inst, target) then return false, "casting" end
+  elseif d.target == "enemy" or launch then
     target = c.enemies[tIdx or 0]
     if not target or target.dead then return false, "target" end
     -- ciblage : une classe peut rediriger la cible (crochet « target ») ; dernière cible retenue
@@ -1945,7 +1981,7 @@ playBody = function(c, idx, tIdx, opts)
   table.remove(c.hand, idx)
   c.player.mana = c.player.mana - cost
   statById(c, "played", inst.id)
-  if not c.quiet then log(c, { t = "play", card = inst.uid, id = inst.id, target = target and target.uid, cost = cost }) end
+  if not c.quiet then log(c, { t = "play", card = inst.uid, id = inst.id, target = uref(target), cost = cost }) end
   if pay > 0 then
     stat(c, "hpPaid", pay)
     Combat.fire(c, "onPayHp", pay, inst)
@@ -1969,7 +2005,11 @@ playBody = function(c, idx, tIdx, opts)
   if ta then
     local k = "type:" .. (d.type or "skill")
     ta[k] = (ta[k] or 0) + 1
-    if d.temporary then ta["used:" .. inst.id] = (ta["used:" .. inst.id] or 0) + 1 end
+    if d.temporary then
+      -- Le deck de l'expédition garde la carte d'origine, y compris après transformation.
+      local used = "used:" .. (d.original or inst.id)
+      ta[used] = (ta[used] or 0) + 1
+    end
   end
   Combat.fire(c, "onCardCommitted", inst, d, target)
   if c.result then return true end
@@ -1986,7 +2026,8 @@ playBody = function(c, idx, tIdx, opts)
     return true
   end
   if castAs or (d.cast and not Combat.isInstant(c, d, inst, true, target)) then
-    local entry = { card = inst, target = target and target.uid, spent = spent or nil }
+    local entry = { card = inst, target = uref(target), spent = spent or nil }
+    if d.target == "ally" then entry.ally = tIdx end
     if c.player.cast then
       local more = c.player.castMore or {}
       c.player.castMore = more
@@ -2052,7 +2093,7 @@ function Combat.spellText(c)
   local d = Card.def(inst)
   local cr = Rules[c.class]
   if cr and cr.spellText then return cr.spellText(c, d) end
-  return d.text
+  return d.spellRule or d.text
 end
 
 -- false, raison : "phase", "spell" (pas de sort de classe), "mana", "resource", "condition".
@@ -2071,7 +2112,15 @@ end
 function Combat.legalSpells(c)
   local list = {}
   if not c.spell or not Combat.canCastSpell(c) then return list end
-  if Card.def(c.spell).target == "enemy" then
+  local kind = Card.def(c.spell).target
+  if kind == "trap" then
+    for j = 1, #c.traps do list[#list + 1] = { j } end
+  elseif kind == "ally" then
+    for j = 1, 4 do
+      local u = ns.Party.unit(c, j)
+      if u and not u.dead then list[#list + 1] = { j } end
+    end
+  elseif kind == "enemy" then
     for j = 1, #c.enemies do
       if not c.enemies[j].dead then list[#list + 1] = { j } end
     end
@@ -2085,16 +2134,22 @@ local castSpellBody
 function Combat.castSpell(c, tIdx)
   local ok, why = Combat.canCastSpell(c)
   if not ok then return false, why end
+  local ally
+  if Card.def(c.spell).target == "trap" then
+    if type(tIdx) ~= "number" or not c.traps[tIdx] then return false, "target" end
+  elseif Card.def(c.spell).target == "ally" then
+    ally = ns.Party.unit(c, tIdx)
+    if not ally or ally.dead then return false, "target" end
+  end
   local tok = fxBegin(c, "spell")
-  local r1, r2 = castSpellBody(c, tIdx)
+  local r1, r2 = castSpellBody(c, tIdx, ally)
   fxEnd(c, tok)
   return r1, r2
 end
 
-castSpellBody = function(c, tIdx)
+castSpellBody = function(c, tIdx, target)
   local inst = c.spell
   local d = Card.def(inst)
-  local target
   if d.target == "enemy" then
     target = c.enemies[tIdx or 0]
     if not target or target.dead then return false, "target" end
@@ -2102,8 +2157,9 @@ castSpellBody = function(c, tIdx)
   local cost = Combat.spellCost(c)
   c.player.mana = c.player.mana - cost
   Combat.zstat(c, "classSpells")
-  if not c.quiet then log(c, { t = "spell", card = inst.uid, id = inst.id, target = target and target.uid, cost = cost }) end
-  local ctx = { card = inst, def = d, target = target, dealt = false, hits = 0, cast = false, spent = false, spell = true }
+  if not c.quiet then log(c, { t = "spell", card = inst.uid, id = inst.id, target = uref(target), cost = cost }) end
+  local ctx = { card = inst, def = d, target = target, dealt = false, hits = 0, cast = false, spent = false, spell = true,
+    trapIndex = d.target == "trap" and tIdx or nil }
   local outerCtx = c.cardCtx
   c.cardCtx = ctx
   local effects = d.effects
@@ -2121,7 +2177,11 @@ end
 
 local function resolveOne(c, cast)
   local target
-  if Card.def(cast.card).target == "enemy" then
+  if cast.ally then
+    -- L'incantation reste utile si sa cible tombe pendant le tour ennemi.
+    target = ns.Party.unit(c, cast.ally)
+    if not target or target.dead then target = c.player end
+  elseif Card.def(cast.card).target == "enemy" then
     target = cast.target and Combat.enemyByUid(c, cast.target)
     if not target or target.dead then target = firstAlive(c) end
   end
@@ -2147,6 +2207,7 @@ local function resolveCast(c)
     end
   end
 end
+Combat.resolveCast = resolveCast
 
 ---------------------------------------------------------------------------
 -- Potions et fuite
@@ -2261,6 +2322,17 @@ function Combat.startPlayerTurn(c)
   end
   c.turn = { played = 0, byType = {}, bySchool = {} }
   if not c.quiet then log(c, { t = "turn", round = c.round }) end
+  if c.party then
+    c.party.guard = nil
+    for i = 1, 3 do
+      local ally = c.party[i]
+      if not ally.dead then
+        ally.block = 0
+        tickPeriodic(c, ally)
+        if c.result then return end
+      end
+    end
+  end
   tickPeriodic(c, p)
   if c.result then return end
   local rd = Combat.resourceDef(c)
@@ -2329,6 +2401,7 @@ function Combat.endPlayerTurn(c)
   c.step = "turnEnd"
   local tok = fxBegin(c, "turnEnd")
   Combat.fire(c, "onTurnEnd")
+  if c.party and not c.result then ns.Party.hunt(c) end
   local eot
   for i = 1, #c.hand do
     if Card.def(c.hand[i]).endOfTurn then eot = true break end
@@ -2389,6 +2462,7 @@ local function enemyTurn(c, e)
       if move then
         if move ~= e.intent then
           e.intent = move
+          if c.party then ns.Party.announce(c, e) end
           if not c.quiet then log(c, { t = "intent", unit = e.uid, move = move, replaced = true }) end
         end
         c.acting = e.uid -- ennemi dont c'est le tour (Stunned posé pendant ce tour : arrêt immédiat)
@@ -2460,6 +2534,11 @@ function Combat.endRound(c)
     end
   end
   decayUnit(c.player)
+  if c.party then
+    for i = 1, 3 do
+      if not c.party[i].dead then decayUnit(c.party[i]) end
+    end
+  end
   for i = 1, #c.enemies do
     local e = c.enemies[i]
     if not e.dead then decayUnit(e) end
@@ -2626,7 +2705,10 @@ function Combat.new(opts)
   end
   -- sort de classe (classDef.classSpell : Siphon Life du Warlock) : instance hors de toute pile, créée après
   -- le deck (mêmes uids pour les cartes du deck)
-  local spellId = ns.Classes[class].classSpell
+  local leg = c.legendary and Card.def(c.legendary)
+  local party = opts.party or (leg and leg.party and {})
+  if party then ns.Party.init(c, party) end
+  local spellId = (party and party.spell) or (leg and leg.spellOverride) or ns.Classes[class].classSpell
   if spellId then
     c.spell = Card.new(spellId, false, c.nextUid)
     c.nextUid = c.nextUid + 1
@@ -2735,6 +2817,7 @@ function Combat.clone(c)
     rng = { draw = copyMap(rng.draw), ai = copyMap(rng.ai), misc = copyMap(rng.misc),
       cards = rng.cards and copyMap(rng.cards) or nil },
     player = copyUnit(c.player),
+    party = c.party and U.copy(c.party) or nil,
     hand = copyArr(c.hand), draw = copyArr(c.draw), discard = copyArr(c.discard), exhaust = copyArr(c.exhaust),
     traps = copyArr(c.traps or {}),
     passives = c.passives and copyArr(c.passives) or nil,

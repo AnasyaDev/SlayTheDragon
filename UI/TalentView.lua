@@ -168,7 +168,7 @@ local function fillNode(tt, b)
   if not o then return end
   tt:AddLine(o.name or "", 1, 0.82, 0)
   tt:AddLine("Rank " .. o.rank .. "/" .. o.ranks, 1, 1, 1)
-  if o.text then tt:AddLine(o.text, 1, 1, 1, true) end
+  if o.text then tt:AddLine(ns.Art.formNote(o.node) or o.text, 1, 1, 1, true) end
   if o.nextText then
     if o.rank > 0 then tt:AddLine("Next rank:", 1, 0.82, 0) end
     tt:AddLine(o.nextText, o.rank > 0 and 0.85 or 1, o.rank > 0 and 0.85 or 1, o.rank > 0 and 0.85 or 1, true)
@@ -189,7 +189,7 @@ local function fillFace(tt, b)
     elseif ch.active then tt:AddLine(head, 0.25, 1, 0.25)
     else tt:AddLine(head, 0.75, 0.75, 0.75) end
     local v = ch.choice == o.choice and 1 or 0.75
-    tt:AddLine(ch.text or "", v, v, v, true)
+    tt:AddLine(ns.Art.formNote(ch.choice) or ch.text or "", v, v, v, true)
   end
   if o.active then return end
   if o.disabled then
@@ -234,7 +234,26 @@ function TV.build(scr, f, panel)
   t.bandFrame = CreateFrame("Frame", nil, panel)
   t.bandFrame:SetAllPoints(panel)
   t.bandFrame:SetFrameLevel(lv + 1)
+  -- La progression relie les paliers, jamais deux talents indépendants.
+  t.rail = CreateFrame("Frame", nil, t.bandFrame)
+  t.rail:SetAllPoints(f)
+  t.rail:EnableMouse(false)
+  t.steps = {}
   for r = 1, TV_ROWS do
+    local x, y = 206, TV_ROW_TOP + (r - 1) * TV_ROW_DY + TV_ROW_H / 2
+    local step = {}
+    if r > 1 then
+      step.track = at(W.rect(t.rail, "BACKGROUND", 0, C.textDim, 0.26), f, x - 1, y - TV_ROW_DY, 2, TV_ROW_DY)
+      step.fill = W.rect(t.rail, "BACKGROUND", 1, C.gold, 1)
+      step.fill:SetPoint("TOPLEFT", step.track, "TOPLEFT")
+      step.fill:SetWidth(2)
+    end
+    step.dot = at(W.disc(t.rail, "ARTWORK", 0, C.black, 1), f, x - 8, y - 8, 16, 16)
+    step.pip = at(W.wow(t.rail, "pip_gray", "ARTWORK", 1), f, x - 8, y - 8, 16, 16)
+    step.glow = W.skin(t.rail, "glow_round", "BORDER", 0)
+    step.glow:SetSize(48, 48)
+    step.glow:SetPoint("CENTER", step.dot, "CENTER")
+    t.steps[r] = step
     local band = W.rect(t.bandFrame, "BACKGROUND", 0, C.black, 0.28)
     band:Hide()
     t.bands[r] = band
@@ -292,6 +311,7 @@ end
 ---------------------------------------------------------------------------
 
 local function hideAll(t)
+  t.rail:Hide()
   for _, b in ipairs(t.bands) do b:Hide() end
   for _, l in ipairs(t.rowNames) do l:Hide() end
   for _, l in ipairs(t.rowLocks) do l:Hide() end
@@ -356,6 +376,8 @@ function TV.show(scr, step)
     scr.optionButtons[r.id] = t.reset
   end
   local ni, fi = 0, 0
+  local tint = Art.classTint(data.class, 1.2)
+  t.rail:SetShown(#(data.rows or {}) == TV_ROWS)
   for ri, row in ipairs(data.rows or {}) do
     if ri > TV_ROWS then break end
     local top = TV_ROW_TOP + (ri - 1) * TV_ROW_DY
@@ -363,7 +385,20 @@ function TV.show(scr, step)
     band:ClearAllPoints()
     band:SetPoint("TOPLEFT", frame, "TOPLEFT", TV_BAND_X, -top)
     band:SetSize(TV_BAND_W, TV_ROW_H)
-    band:SetColorTexture(0, 0, 0, row.open and 0.28 or 0.5)
+    local marker = t.steps[ri]
+    marker.pip:SetDesaturated(not row.open)
+    marker.pip:SetVertexColor(row.open and tint[1] or 0.5, row.open and tint[2] or 0.5, row.open and tint[3] or 0.5)
+    marker.glow:SetVertexColor(tint[1], tint[2], tint[3], 0.8)
+    marker.glow:SetShown(row.open)
+    if marker.fill then
+      local from = data.rows[ri - 1].need
+      local ratio = min(1, max(0, data.spent - from) / max(1, row.need - from))
+      marker.fill:SetHeight(max(1, TV_ROW_DY * ratio))
+      marker.fill:SetColorTexture(tint[1], tint[2], tint[3], 0.9)
+      marker.fill:SetShown(ratio > 0)
+    end
+    if row.open then band:SetColorTexture(tint[1] * 0.18, tint[2] * 0.18, tint[3] * 0.18, 0.48)
+    else band:SetColorTexture(0, 0, 0, 0.5) end
     band:Show()
     -- nom de la rangée ; fermée : sa condition dessous
     local rn = t.rowNames[ri]

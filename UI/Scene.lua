@@ -1963,30 +1963,46 @@ function S.preload(list)
   return order
 end
 
+local function needGroups(out, groups)
+  for _, group in ipairs(groups or {}) do
+    for _, spec in ipairs(group) do
+      local id = ns.Combat.specId(spec)
+      out[#out + 1] = { key = id, art = Art.enemies[id] }
+    end
+  end
+end
+
+local function needStage(out, exp, pools, kind)
+  local additions = exp.roads and ns.Roads.groups[exp.zone]
+  local pool = kind
+  if kind == "combat" then
+    pool = (exp.combatsInAct or 0) < ns.Expedition.EASY_COMBATS and "easy" or "normal"
+  end
+  needGroups(out, pools[pool])
+  if additions then needGroups(out, additions[pool]) end
+end
+
 -- Ce dont la prochaine étape peut avoir besoin, depuis l'état de l'expédition : ennemis des combats
 -- possibles (groupes de la réserve du genre de chaque étape accessible), personnages des rencontres
 -- possibles (X.eventPool), feu de camp (toujours : petit, et l'écran le plus fréquent), familier.
 -- extra = entrées en plus (combats que peut lancer une rencontre ouverte).
 function S.nextNeeds(exp, extra)
   local out = {}
-  local function enemies(pool)
-    for _, group in ipairs(pool or {}) do
-      for _, id in ipairs(group) do out[#out + 1] = { key = id, art = Art.enemies[id] } end
-    end
-  end
   out[#out + 1] = { key = "campfire", art = Art.campfire }
   if Art.pet and exp and exp.class == "hunter" then out[#out + 1] = { key = "pet:hunter", art = Art.pet } end
   local Map, X = ns.Map, ns.Expedition
   local act = exp and ns.Zones[exp.zone or ns.Zone.FIRST]
   local pools = act and ns.Encounters and ns.Encounters[act.encounters]
   if exp and exp.map and Map.nextNodes and pools then
+    if ns.Roads.gate(exp) then
+      local npc = ns.Events[ns.Roads.secrets[exp.zone].event].npc
+      out[#out + 1] = { key = "npc:" .. npc, art = Art.npcs[npc] }
+    end
     for _, id in ipairs((ns.Expedition.nextNodes and ns.Expedition.nextNodes(exp)) or Map.nextNodes(exp.map, exp.node) or {}) do
       local node = exp.map.nodes[id]
       local k = node and node.kind
-      if k == "combat" then
-        enemies((exp.combatsInAct or 0) < (X.EASY_COMBATS or 0) and pools.easy or pools.normal)
-      elseif k == "elite" or k == "boss" then
-        enemies(pools[k])
+      if k == "combat" or k == "elite" or k == "boss" then
+        needStage(out, exp, pools, k)
       elseif k == "event" and X.eventPool then
         local ok, ids = pcall(X.eventPool, exp)
         for _, evId in ipairs(ok and ids or {}) do
@@ -2005,13 +2021,18 @@ function S.eventFightNeeds(ev, exp)
   local out = {}
   local act = exp and ns.Zones[exp.zone or ns.Zone.FIRST]
   local pools = act and ns.Encounters and ns.Encounters[act.encounters] or {}
+  if ev and ev.secret and exp then
+    -- Le gardien est prioritaire. Le refus conserve les ennemis de la case.
+    needGroups(out, { ns.Roads.guardians(exp) })
+    local node = ns.Expedition.currentNode(exp)
+    if node then needStage(out, exp, pools, node.kind) end
+    return out
+  end
   local function scan(effects)
     for _, e in ipairs(effects or {}) do
       if e[1] == "fight" then
         local pool = pools[e[2] or (e.kind == "elite" and "elite" or "normal")]
-        for _, group in ipairs(pool or {}) do
-          for _, id in ipairs(group) do out[#out + 1] = { key = id, art = Art.enemies[id] } end
-        end
+        needGroups(out, pool)
       elseif e[1] == "gamble" then
         scan(e.win)
         scan(e.lose)

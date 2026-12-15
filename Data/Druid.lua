@@ -165,10 +165,10 @@ local function leaderHooks(n, more)
   return {
     onCardPlayed = function(c, power, inst, ctx)
       local d = ctx.def
-      if d and d.type == "attack" and d.form == "cat" and not c.result then Combat.gainRes(c, n, "card") end
+      if d and d.type == "attack" and d.form == (c.cls.permanentForm or "cat") and not c.result then Combat.gainRes(c, n, "card") end
     end,
     damage = more > 0 and function(c, power, v, dst, cardDef)
-      if cardDef and cardDef.type == "attack" and cardDef.form == "cat" then return v + more end
+      if cardDef and cardDef.type == "attack" and cardDef.form == (c.cls.permanentForm or "cat") then return v + more end
       return v
     end or nil,
   }
@@ -291,7 +291,7 @@ local MOONKIN_AURA_ABSORB = 4
 local function auraHooks(n)
   return {
     onTurnEnd = function(c)
-      if c.cls.form == "moonkin" and not c.result then
+      if (c.cls.form == "moonkin" or c.cls.permanentForm) and not c.result then
         Combat.gainRes(c, n, "card")
         Combat.gainBlock(c, c.player, MOONKIN_AURA_ABSORB)
       end
@@ -527,7 +527,7 @@ epic("eclipse", tiers({
   zone = "wetlands", path = "balance", name = "Eclipse",
   deckHooks = {
     instantCast = function(c, src, v, d, inst, commit)
-      if v or not d.cast or d.form ~= "moonkin" then return v end
+      if v or not d.cast or (d.form ~= "moonkin" and not (c.cls.permanentForm and d.variant)) then return v end
       if (c.player.res or 0) < nt(EPIC.lunar, src) then return v end
       if commit then
         Combat.log(c, { t = "cast_instant", card = inst.uid, by = "eclipse" })
@@ -537,7 +537,7 @@ epic("eclipse", tiers({
       return true
     end,
     damage = function(c, src, v, dst, cardDef)
-      if c.cls.eclipse and cardDef and cardDef.cast and cardDef.form == "moonkin" then
+      if c.cls.eclipse and cardDef and cardDef.cast and (cardDef.form == "moonkin" or c.cls.permanentForm) then
         return v + nt(EPIC.solar, src)
       end
       return v
@@ -602,7 +602,7 @@ epic("owlkin_frenzy", tiers({
   zone = "steppes", path = "balance", name = "Owlkin Frenzy",
   deckHooks = {
     onPlayerHit = function(c, src, enemy, n)
-      if c.result or c.cls.form ~= "moonkin" or (n or 0) <= 0 then return end
+      if c.result or not (c.cls.permanentForm or c.cls.form == "moonkin") or (n or 0) <= 0 then return end
       local fx = c.fxId
       if fx and c.cls.owlFx == fx then return end
       c.cls.owlFx = fx
@@ -610,7 +610,7 @@ epic("owlkin_frenzy", tiers({
     end,
     onTurnEnd = function(c, src)
       local n = nt(EPIC.barkskin, src)
-      if n > 0 and c.cls.form == "moonkin" and not c.result then Combat.gainBlock(c, c.player, n) end
+      if n > 0 and (c.cls.permanentForm or c.cls.form == "moonkin") and not c.result then Combat.gainBlock(c, c.player, n) end
     end,
   },
 }, "When hit", function(k)
@@ -713,7 +713,7 @@ relic("idol_of_the_wild", {
   text = "The first card each combat that changes form costs 0.",
   hooks = {
     cost = function(c, src, v, d)
-      if d.form and d.form ~= c.cls.form and not c.relicState.idol_of_the_wild then return 0 end
+      if d.form and (c.cls.permanentForm or d.form ~= c.cls.form) and not c.relicState.idol_of_the_wild then return 0 end
       return v
     end,
     onShift = function(c) c.relicState.idol_of_the_wild = true end,
@@ -734,7 +734,7 @@ relic("idol_of_ferocity", {
   text = "Each Surge in Cat: draw 1.",
   hooks = {
     onSurge = function(c)
-      if c.cls.form == "cat" and not c.result then Combat.drawCards(c, 1) end
+      if (c.cls.permanentForm or c.cls.form == "cat") and not c.result then Combat.drawCards(c, 1) end
     end,
   },
 })
@@ -745,7 +745,7 @@ relic("idol_of_the_moon", {
   text = "End of turn in Moonkin: gain 4 Absorb.",
   hooks = {
     onTurnEnd = function(c)
-      if c.cls.form == "moonkin" and not c.result then Combat.gainBlock(c, c.player, 4) end
+      if (c.cls.permanentForm or c.cls.form == "moonkin") and not c.result then Combat.gainBlock(c, c.player, 4) end
     end,
   },
 })
@@ -819,3 +819,20 @@ do
   end
   bot.byEpic = EPIC_BUILDS
 end
+
+-- Formes permanentes. Un cycle commence avec la première carte du Druide
+-- de chaque tour et à chaque changement de type (Attack, Skill, Power).
+-- Les effets classiques restent inchangés quand le Druide se métamorphose.
+C.furor.deckHooks.onDruidCycle = C.furor.deckHooks.onShift
+R.idol_of_the_wild.hooks.onDruidCycle = R.idol_of_the_wild.hooks.onShift
+R.wolfshead_helm.hooks.onDruidCycle = R.wolfshead_helm.hooks.onShift
+R.idol_of_brutality.hooks.damage = function(c, src, v, dst, d)
+  if c.cls.permanentForm and c.cls.form ~= "bear" and d and d.type == "attack" then return v + 2 end
+  return v
+end
+C.mark_of_ursol.deckHooks.onSurge = function(c, src, n)
+  if c.cls.permanentForm and c.cls.form ~= "bear" then
+    C.mark_of_ursol.deckHooks.onBearStrike(c, src, nil, n)
+  end
+end
+C.king_of_the_jungle.deckHooks.onClassSpell = C.king_of_the_jungle.deckHooks.onCardPlayed

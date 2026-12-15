@@ -1619,6 +1619,8 @@ do
   local wf = H.ns.Encounters.westfall
   local easy = wf.easy
   wf.easy = { { "bandit" } }
+  local roads = H.ns.Roads.groups.westfall
+  H.ns.Roads.groups.westfall = nil
   local function step(f) local ok, err = pcall(f) return ok, tostring(err):sub(1, 160) end
   local function hunterFight(seed)
     clickOption("class:hunter")
@@ -1688,6 +1690,7 @@ do
   end)
   check("abandon pendant la file d'animations : aucune erreur au dernier tour de file", ok and currentKind() == "end", err)
   wf.easy = easy
+  H.ns.Roads.groups.westfall = roads
 end
 
 print("U1  chargement de tous les fichiers du TOC et premier lancement")
@@ -1757,12 +1760,12 @@ do
   check("accueil : nom de la classe choisie sous la rangée", st0.className._shown and st0.className._text == "Priest",
     st0.className._text)
 end
-check("clé +0 sélectionnée par défaut", option("key:0").selected and st.key == 0)
-check("clé +1 verrouillée, avec raison", option("key:1").disabled and (option("key:1").reason or ""):find("+0", 1, true))
-H.click(button("key:1"))
-check("clic sur une clé verrouillée : message", UI().err._shown and (UI().err._text or ""):find("Defeat Nefarian at +0", 1, true), UI().err._text)
-tt = H.hover(button("key:2"))
-check("infobulle d'une clé : affixes", table.concat(tt, " "):find("Tyrannical", 1, true), table.concat(tt, " | "))
+check("Normal sélectionné par défaut", option("mode:normal").selected and st.mode == "normal")
+check("Héroïque verrouillé sans légendaire", option("mode:heroic").disabled)
+H.click(button("mode:heroic"))
+check("clic verrouillé sans changement de mode", UI().err._shown and option("mode:normal").selected)
+tt = H.hover(button("mode:heroic"))
+check("infobulle : déblocage par la première légendaire", table.concat(tt, " "):find("first legendary", 1, true))
 check("potions et bibelots masqués sans expédition", not UI().potionSlots[1]._shown)
 ns.Controller.makeSeed = function() return SEED end
 snap("accueil")
@@ -1782,8 +1785,8 @@ check("nœuds accessibles = Map.nextNodes", avail == #ns.Map.nextNodes(exp.map, 
 local boss
 for _, n in ipairs(st.nodes) do if n.kind == "boss" then boss = n end end
 check("boss à droite, icône de boss", boss and boss.x > 0.9 and button(boss.id).icon._texture ~= ns.Art.QUESTION)
-check("icône du boss de Westfall : VanCleef (Art.ui.mapBoss.westfall)", st.zone == "westfall"
-  and (button(boss.id).icon._texture or ""):lower():find("achievement_boss_edwinvancleef", 1, true) ~= nil,
+check("icône du boss choisi à Westfall", st.zone == "westfall" and st.bossId == exp.bossId
+  and (button(boss.id).icon._texture or ""):lower():find(ns.Art.enemies[exp.bossId].icon.tga:lower(), 1, true) ~= nil,
   tostring(button(boss.id).icon._texture))
 H.click(button(boss.id))
 check("nœud inaccessible : refus", EXP().node == nil and UI().err._text == "Stage out of reach.", UI().err._text)
@@ -1950,7 +1953,33 @@ while guard < 400 do
     state.anims = #H.anims -- le rechargement repart d'un client neuf
     reloadRoundTrip("écran entre deux zones")
     check("reprise sur l'écran entre deux zones", currentKind() == "transit" and EXP().zone == "duskwood")
+    local pending = EXP().zs and EXP().zs.duskwood and EXP().zs.duskwood.arrivals
+    local expected = pending and pending[1]
     H.click(UI().current.go)
+    if expected then
+      check("Continue : suite promise avant la première étape", currentKind() == "event"
+        and EXP().event.id == expected and EXP().floor == 0 and not EXP().node, UI().step.title)
+      -- À Duskwood toutes les suites proposent une issue sans combat ni
+      -- boutique. La choisir et traverser son éventuel écran de récompense.
+      local pick
+      for _, o in ipairs(UI().step.options) do
+        local ci = tonumber(o.id:match("^choose:(%d+)$"))
+        local safe = ci and not o.disabled
+        if safe then
+          for _, effect in ipairs(H.ns.Events[expected].choices[ci].effects) do
+            if effect[1] == "fight" or effect[1] == "roadShop" then safe = false end
+          end
+        end
+        if safe then pick = o.id break end
+      end
+      clickOption(assert(pick, expected))
+      for _ = 1, 4 do
+        H.settle()
+        if currentKind() == "map" then break end
+        decide(state)
+      end
+      check("La suite ne consomme aucune étape", EXP().floor == 0 and #EXP().path == 0)
+    end
     check("Continue : carte de Duskwood", currentKind() == "map" and EXP().phase == "map" and EXP().act == 2
       and (UI().step.title or ""):find("Duskwood · 2/7", 1, true), UI().step.title)
     snap("parcours-duskwood")
@@ -2044,23 +2073,16 @@ clickOption("ui:back")
 check("retour au bilan", currentKind() == "end", currentKind())
 clickOption("ui:new")
 check("accueil", currentKind() == "start", currentKind())
-local keyMax = Meta.keyMax(db.meta, "priest")
-
-check("clé par défaut = la plus haute ouverte", UI().step.key == keyMax and option("key:" .. keyMax).selected)
-check("dernière expédition rappelée", (UI().step.text or ""):find("Last expedition", 1, true))
+check("retour au mode normal", option("mode:normal").selected)
+check("dernière expédition conservée dans le journal uniquement", #H.ns.Persist.db.journal > 0
+  and not (UI().step.text or ""):find("Last expedition", 1, true))
 ns = H.ns
 ns.Controller.makeSeed = function() return SEED + 1 end
 H.click(UI().current.go)
 exp = EXP()
 check("Westfall gagnée : aucune épique offerte au départ (elle se gagne)", currentKind() ~= "startEpic"
   and exp and exp.startEpics == nil and ns.Expedition.epicIndex(exp) == nil, currentKind())
-check("nouvelle expédition à la clé " .. keyMax, exp and exp.key == keyMax and #exp.affixes == keyMax)
-if keyMax > 0 then
-  check("clé mythique dans le bandeau (hexagone violet « +N »)", UI().keystone._shown and UI().keystone.count._text == "+" .. keyMax)
-  tt = H.hover(UI().keystone)
-  check("infobulle de la clé : affixes", table.concat(tt, " "):find("Fortified", 1, true), table.concat(tt, " | "))
-  check("affixes dans le texte de la carte", (UI().step.text or ""):find("Fortified", 1, true))
-end
+check("aucun affixe ni clé en mode normal", exp and exp.mode == "normal" and #exp.affixes == 0 and not UI().keystone._shown)
 
 print("U8  potions et bibelots : bandeau, défausse, boire en combat")
 exp.potions = { "ui_test_heal", "ui_test_bomb", false }
@@ -2204,12 +2226,23 @@ snap("rencontre")
 local ev = exp.event.id and ns.Events[exp.event.id]
 if ev then
   check("texte de la rencontre", UI().step.text == ev.text)
-  check("un bouton par choix", #UI().step.options == #ev.choices)
-  local pick
-  for i, o in ipairs(UI().step.options) do
-    if not pick and not o.disabled and not (o.text or ""):find("[Ff]ight") then pick = i end
+  -- Les choix réservés à une autre classe, à une légendaire absente ou
+  -- à un déblocage futur restent cachés. Les autres gardent leur indice.
+  local count, pick, matching = 0, nil, true
+  for i, ch in ipairs(ev.choices) do
+    local id = "choose:" .. i
+    local o = option(id)
+    if ns.Expedition.choiceHidden(exp, ch) then
+      if o then matching = false end
+    else
+      count = count + 1
+      if not o or UI().step.options[count] ~= o or o.label ~= ch.label
+          or not UI().current.optionButtons[id]:IsVisible() then matching = false end
+      if o and not pick and not o.disabled and not (o.text or ""):find("[Ff]ight") then pick = i end
+    end
   end
-  clickOption(UI().step.options[pick].id)
+  check("un bouton par choix visible, dans l'ordre et au bon indice", matching and #UI().step.options == count)
+  clickOption("choose:" .. pick)
   local k = currentKind()
   check("choix appliqué (résultat, sélection ou récompense)", exp.event.chosen == pick
     and (k == "event" or k == "select" or k == "reward"), k)
@@ -2311,7 +2344,7 @@ end
 check("ancienne expédition en quarantaine, méta réparée", db.current == nil and #db.quarantine == 1
   and type(db.meta.classes) == "table")
 H.slash("")
-check("accueil malgré un journal ancien", currentKind() == "start" and (UI().step.text or ""):find("Last expedition", 1, true))
+check("accueil malgré un journal ancien", currentKind() == "start" and not (UI().step.text or ""):find("Last expedition", 1, true))
 H.ns.Controller.makeSeed = function() return 77 end
 clickOption("go")
 local good = deepcopy(_G.SlayTheDragonDB)
@@ -3091,7 +3124,7 @@ do
   for id in pairs(Art.npcs) do npcIds[id] = npcIds[id] or id end
   for _ in pairs(npcIds) do total = total + 1 end
   total = total + 2 -- familier, feu de camp
-  check("/slay models : bilan chiffré", said:find("models: " .. (total - 2) .. "/" .. total .. " loaded, 2 on fallback:", 1, true), said)
+  check("/slay models : bilan chiffré", said:find("models: " .. (total - 3) .. "/" .. total .. " loaded, 3 on fallback:", 1, true), said)
   check("/slay models : ennemi en repli et identifiants essayés", said:find("sorcerer (" .. ns.Enemies.sorcerer.name
     .. "): fallback (no model: creature 619, display 2329, display 2330, display 2321", 1, true), said)
   check("/slay models : PNJ en repli", said:find("npc:salma_saldean (Salma Saldean): fallback (no model: creature 235, "
@@ -3107,7 +3140,7 @@ do
   check("/slay models : ennemis, PNJ, familier et feu dans l'aperçu", #V().preview.models == total)
   local stateOk = true
   for _, m in ipairs(V().preview.models) do
-    local want = (m.key == "sorcerer" or m.key == "npc:salma_saldean") and "fallback" or "model: "
+    local want = (m.key == "sorcerer" or m.key == "field_bugler" or m.key == "npc:salma_saldean") and "fallback" or "model: "
     if not (m.state._text or ""):find(want, 1, true) then stateOk = false end
     if m.fallback.icon._texture == Art.QUESTION then stateOk = false end
   end
@@ -4502,8 +4535,16 @@ do
         local fk = pl.field and ns.Language.plateKey(pl, d)
         if fk then
           local fl = plain(W.inlineIcons(W.inlineKeywordLine(ns.Language.plateByKey(fk)), 12))
-          ruleLine[fl] = "form"
-          need("le mot de forme", fl)
+          if pl.field == "form" and d.artSource then
+            local permanent = d.astral == "lunar" and "Play 3 Lunar cards to trigger a Solar Eclipse."
+              or d.astral == "solar" and "Play 3 Solar cards to trigger a Lunar Eclipse."
+              or d.form == "tree" and "Stay in Tree of Life for the whole combat."
+              or ("Stay in " .. ns.Language.formWord(d.form) .. " Form for the whole combat.")
+            need("la forme permanente ou son école", permanent)
+          else
+            ruleLine[fl] = "form"
+            need("le mot de forme", fl)
+          end
         end
       end
       for _, l in ipairs(tt.lines) do
@@ -6691,7 +6732,7 @@ do
     local st = UI().screens.start
     local panel = st.panel
     local pr, fr = R.rect(panel), R.rect(_G.SlayTheDragonFrame)
-    local keyR = R.rect(st.keyLabel)
+    local keyR = R.rect(st.modeLabel)
     local n, bad, xs = 0, {}, {}
     for _, b in ipairs(st.classIcons) do
       if b._shown then
@@ -7113,10 +7154,10 @@ do
   H.slash("")
   local ns = H.ns
   local W, Art = ns.Widgets, ns.Art
-  -- textes : les 34 cartes du Mage (base et améliorée) tiennent dans le panneau, une clause par ligne
+  -- textes : les cartes du Mage, les variantes et les trois sorts légendaires tiennent dans le panneau, une clause par ligne
   local card = W.card(UI().content)
   local ids, bad, minSize = {}, {}, 99
-  for id, d in pairs(ns.Cards) do if d.class == "mage" and not d.epic then ids[#ids + 1] = id end end
+  for id, d in pairs(ns.Cards) do if d.class == "mage" and not d.epic and not d.questUnlock and not ns.Card.locked(d) then ids[#ids + 1] = id end end
   table.sort(ids)
   for _, id in ipairs(ids) do
     for _, up in ipairs({ false, true }) do
@@ -7134,7 +7175,7 @@ do
   end
   card:Hide()
   check(("textes : %d cartes du Mage (base et améliorée) dans le panneau, une clause par ligne (taille mini %.1f), icônes embarquées")
-    :format(#ids, minSize), #ids == 34 and #bad == 0, table.concat(bad, ", "))
+    :format(#ids, minSize), #ids == 53 and #bad == 0, table.concat(bad, ", "))
   local rbad = {}
   for id, r in pairs(ns.Relics) do
     if r.class == "mage" and not (Art.relics[id] and ns.Skin.icons[Art.relics[id].tga:lower()]) then rbad[#rbad + 1] = id end
@@ -7236,7 +7277,7 @@ if SNAP then
   local ns = H.ns
   local W = ns.Widgets
   local ids = {}
-  for id, d in pairs(ns.Cards) do if d.class == "mage" and not d.epic then ids[#ids + 1] = id end end
+  for id, d in pairs(ns.Cards) do if d.class == "mage" and not d.epic and not d.questUnlock and not ns.Card.locked(d) then ids[#ids + 1] = id end end
   local RANK = { basic = 0, common = 1, uncommon = 2, rare = 3 }
   local PATH = { start = 0, fire = 1, frost = 2, arcane = 3 }
   table.sort(ids, function(a, b)
@@ -8179,7 +8220,17 @@ do
   end
   check("main pleine : aucune carte sur le bouton, son coût ni son chiffre", #hitCard == 0, table.concat(hitCard, ", "))
   snap("warlock-main-pleine", true)
+  check("main pleine : coûts en mana et en vie décalés ensemble", v.cards[1].costOffset < 0
+    and v.cards[1].payText:IsVisible() and (v.cards[10].costOffset or 0) == 0)
+  run(v.cards[5], "OnEnter")
+  H.advance(0.3)
+  check("survol en main pleine : les visuels voisins s'écartent", v.cards[4].face._x < 0 and v.cards[6].face._x > 0)
+  snap("carnet-main", true)
+  run(v.cards[5], "OnLeave")
+  H.advance(0.3)
   setHand(HAND5)
+  v:Render(true)
+  check("retour à cinq cartes : coût centré et voisins en place", v.cards[1].costOffset == 0 and v.cards[4].face._x == 0)
 
   -- 11. journal : Soul Shard perdu (flottant), sort lancé (nom), soin possible plus grand
   local floats = {}
@@ -8776,7 +8827,7 @@ do
       local nAll, nOpen0 = 0, 0
       for _, d in pairs(ns.Cards) do
         -- épiques (zone) : onglet Zones, pas la grille des niveaux
-        if d.class == cid and not d.zone and not d.variant then
+        if d.class == cid and not d.zone and not d.variant and not d.classSpell and not d.questUnlock and not ns.Card.locked(d) then
           nAll = nAll + 1; if (d.level or 1) <= lv then nOpen0 = nOpen0 + 1 end
         end
       end
@@ -9110,7 +9161,8 @@ do
           end
         else
           stats.plain = stats.plain + 1
-          if not lit then bad.plain[#bad.plain + 1] = name end
+          local locked = rawget(f, "option") and f.option.locked
+          if lit == (locked == true) then bad.plain[#bad.plain + 1] = name end
         end
         run(f, "OnLeave")
         H.advance(0.5)
@@ -10149,7 +10201,7 @@ do
   H.settle()
   check("sans Traveler's Backpack : « End Turn » finit le tour, aucun choix", not v.keepMode and (c.result or c.round == r0 + 1))
 end
-print("UZ  campagne : accueil (sept zones affichées, la plus loin atteinte, clé par classe), écran entre deux zones, Progress (onglet Zones), bilan (jusqu'où, boss regroupés), sauvegarde v4 reprise, aucune mention de la Ligue")
+print("UZ  campagne : accueil sans historique, écran entre deux zones, Progress (onglet Zones), bilan (jusqu'où, boss regroupés), sauvegarde v4 reprise, aucune mention de la Ligue")
 do
   local R = dofile(root .. "/Sim/ui_render.lua")
   R.H = H
@@ -10194,8 +10246,6 @@ do
     for k, v in pairs(ns.Cards.radiance) do d[k] = v end
     d.id, d.name, d.zone, d.level, d.rarity = "uz_zone_card", "Westfall Test Card", "westfall", nil, "rare"
     ns.Cards.uz_zone_card = d
-    ns.Relics.uz_key_relic = { id = "uz_key_relic", name = "Test Key Relic", text = "Harness relic (no effect).",
-      rarity = "rare", key = { zone = "westfall", level = 1 }, hooks = {} }
   end
   local ZONES = "Westfall, Duskwood, Wetlands, Stranglethorn Vale, Swamp of Sorrows, Burning Steppes, Blackrock Mountain"
 
@@ -10207,69 +10257,26 @@ do
   addTestContent(ns)
   ns.UI.refresh()
   local st = UI().step
-  local names, zopts = {}, {}
-  for _, o in ipairs(st.options) do
-    if o.group == "zone" then zopts[#zopts + 1] = o; names[#names + 1] = o.label end
-  end
-  check("accueil : sept zones dans l'ordre de la campagne", table.concat(names, ", ") == ZONES, table.concat(names, ", "))
-  -- compte neuf : aucune zone atteinte ; plaques affichées, jamais choisies (toute expédition part de Westfall)
-  local aheadOk = true
-  for i, o in ipairs(zopts) do
-    local want = ns.Zone.playable(ns.Zone.ORDER[i]) and "ahead" or "later"
-    if not (o.info and o.status == want and not o.selected and not o.farthest) then aheadOk = false end
-  end
-  check("accueil : la campagne (sept plaques « Not reached »), aucune zone à choisir, départ à Westfall",
-    aheadOk and st.zone == "westfall" and option("go").text == "Westfall"
-    and (st.campaign or ""):find("From Westfall to Blackrock Mountain", 1, true), st.campaign)
   local scr = UI().current
   local content, panel = R.rect(ns.UI.content), R.rect(scr.panel)
-  local bad = {}
-  for i, b in ipairs(scr.zoneButtons) do
-    local r = R.rect(b)
-    if not vis(b) then bad[#bad + 1] = "bouton " .. i .. " caché" end
-    if not inside(r, panel) then bad[#bad + 1] = "bouton " .. i .. " hors du panneau " .. fmt(r) end
-    if b.label._text ~= zopts[i].label then bad[#bad + 1] = "libellé " .. tostring(b.label._text) end
-    local want = ns.Zone.playable(ns.Zone.ORDER[i]) and "Not reached" or "Coming later"
-    if (b.status._text or "") ~= want then bad[#bad + 1] = "état " .. tostring(b.status._text) end
-    for j = i + 1, #scr.zoneButtons do
-      if overlaps(r, R.rect(scr.zoneButtons[j])) then bad[#bad + 1] = ("boutons %d et %d se chevauchent"):format(i, j) end
-    end
-    for _, k in ipairs(scr.keyButtons) do
-      if vis(k) and overlaps(r, R.rect(k)) then bad[#bad + 1] = "bouton " .. i .. " sur une clé" end
-    end
-    if overlaps(r, R.rect(scr.keyLabel)) or overlaps(r, R.rect(scr.zoneLabel)) or overlaps(r, R.rect(scr.className)) then
-      bad[#bad + 1] = "bouton " .. i .. " sur un libellé"
-    end
-  end
-  if not inside(panel, content) then bad[#bad + 1] = "panneau hors de la fenêtre " .. fmt(panel) end
-  if overlaps(panel, R.rect(scr.note)) and (scr.note._text or "") ~= "" then bad[#bad + 1] = "panneau sur la note" end
-  for _, a in ipairs(scr.affixIcons) do
-    if vis(a) and not inside(R.rect(a), panel) then bad[#bad + 1] = "affixe hors du panneau" end
-  end
-  check("accueil : sept plaques de la campagne (4 puis 3) dans le panneau, sans chevauchement, nom et état", #bad == 0,
-    table.concat(bad, " ; "))
-  check("accueil : libellé « Campaign », note de la campagne sous le panneau", scr.zoneLabel._text == "Campaign"
-    and (scr.note._text or ""):find("From Westfall to Blackrock Mountain", 1, true), scr.note._text)
-  H.settle()
+  local zoneCount = 0
+  for _, o in ipairs(st.options) do if o.group == "zone" then zoneCount = zoneCount + 1 end end
+  check("accueil : aucune plaque de zone ni historique", zoneCount == 0 and not st.campaign and not vis(scr.note))
+  local go = R.rect(scr.go)
+  check("accueil : départ et difficultés dans le panneau, sans chevauchement", inside(panel, content)
+    and inside(go, panel) and go[4] < R.rect(scr.modeButtons[1])[2]
+    and R.rect(scr.modeLabel)[4] < R.rect(scr.className)[2]
+    and inside(R.rect(scr.modeButtons[1]), panel) and inside(R.rect(scr.modeButtons[2]), panel)
+    and not overlaps(R.rect(scr.modeButtons[1]), R.rect(scr.modeButtons[2])))
   check("accueil : aucun texte tronqué", #W.truncatedNow() == 0, table.concat(W.truncatedNow(), " ; "))
-  local tt = H.hover(button("zone:blackrock"))
-  check("infobulle d'une zone : nom et état pour la classe", tt[1] == "Blackrock Mountain"
-    and table.concat(tt, " | "):find("Not yet reached by the Priest.", 1, true) ~= nil, table.concat(tt, " | "))
-  H.click(button("zone:duskwood"))
-  check("clic sur une zone : rien (ni message, ni choix)", not UI().err._shown and UI().step.zone == "westfall"
-    and currentKind() == "start", UI().err._text)
-  -- survol : jamais de surbrillance ni d'agrandissement (plaques d'information)
-  local wb = button("zone:westfall")
-  local r0 = fmt(R.vrect(wb))
-  wb:GetScript("OnEnter")(wb)
-  for _ = 1, 30 do H.advance(0.02) end
-  local r1 = fmt(R.vrect(wb))
-  wb:GetScript("OnLeave")(wb)
-  for _ = 1, 30 do H.advance(0.02) end
-  check("survol d'une zone : pas d'agrandissement, jamais allumée", r0 == r1 and wb.active == false
-    and button("zone:duskwood").active == false, r0 .. " -> " .. r1)
-  H.advance(5) -- message passager effacé avant la planche
   snap("accueil-zones", true)
+  clickOption("ui:progress")
+  clickOption("ptab:zones")
+  local fresh = UI().step
+  check("progression : aucune zone atteinte sur un compte neuf", fresh.campaign == "0 of 7 bosses defeated"
+    and fresh.zones[1].status == "ahead" and fresh.zones[7].status == "ahead")
+  clickOption("ptab:cards")
+  clickOption("ui:back")
   noLeague("accueil", H.hover(button("class:priest")))
 
   -- 2. Boss de Westfall battu (compté tout de suite), écran entre deux zones, chute à Duskwood -----------
@@ -10325,7 +10332,7 @@ do
   end
   local text = st.text or ""
   local missing = missingIn(text, {
-    "Fell in Duskwood (2/7) at stage 0 against Nightbane Dark Runner.",
+    "Fell on the road into Duskwood (2/7) against Nightbane Dark Runner.",
     "Zones beaten: Westfall (1 of 7).",
     "First boss defeated with the Priest: Westfall.",
   })
@@ -10349,16 +10356,19 @@ do
   check("bilan de Westfall : ni titre Dragonslayer ni Rallying Cry (réservés à Nefarian)",
     not text:find("Dragonslayer", 1, true) and not text:find("Rallying Cry", 1, true), text)
   noLeague("bilan", H.hover(scr.bars[1]))
-  -- deuxième expédition, à +1 (clé ouverte comme par une victoire contre Nefarian à +0) : boss de Westfall à +1
-  -- -> bibelot de clé de Westfall +1 ; plus de premier boss ; pas de nouvelle clé (Nefarian pas battu)
+  -- Deuxième expédition, Héroïque débloqué par le Démoniste pour le Prêtre.
   clickOption("ui:new")
-  _G.SlayTheDragonDB.meta.classes.priest.keyMax = 1
+  _G.SlayTheDragonDB.meta.quests.warlock_affliction = 3
   ns.UI.refresh()
-  clickOption("key:1")
+  clickOption("mode:heroic")
+  check("mode héroïque sélectionné et libellé de départ", option("mode:heroic").selected
+    and UI().current.go:GetText() == "Start Heroic")
   clickOption("go")
   e = EXP()
   if e.phase == "start" then clickOption("skipStartRelic") end
-  check("deuxième expédition : Westfall +1", e and e.zone == "westfall" and e.key == 1)
+  check("Westfall héroïque sans affixe de clé", e and e.zone == "westfall" and e.mode == "heroic" and #e.affixes == 0)
+  check("avertissement héroïque sur la carte et dans le bandeau", UI().step.heroic and UI().keystone:IsVisible()
+    and table.concat(H.hover(UI().keystone), " "):find(UI().step.heroic.name, 1, true))
   e.beaten[1] = "westfall"
   e.stats.cleared, e.stats.elites, e.stats.bosses = 8, 1, 1
   e.zone = "duskwood"
@@ -10374,7 +10384,7 @@ do
   local _, kicons = ksh:Visible()
   local ktt = kicons[1] and H.hover(kicons[1]) or {}
   check("bilan à +1 : bibelot de clé (case du bibelot, groupe Priest seul, infobulle), dans la fenêtre",
-    table.concat(rids, ",") == "uz_key_relic" and #out == 0 and ktt[1] == "Test Key Relic"
+    table.concat(rids, ",") == "lookouts_spyglass" and #out == 0 and ktt[1] == "Lookout's Spyglass"
     and ksh.labels[1]._text == "Priest" and vis(ksh.labels[1]) and not (ksh.labels[2] and vis(ksh.labels[2])),
     table.concat(ids, ",") .. " / " .. table.concat(rids, ",") .. " / " .. table.concat(out, " ; "))
   snap("bilan-bibelot-de-cle", true)
@@ -10413,7 +10423,7 @@ do
   check("onglet Zones : sept colonnes dans l'ordre, tout dans la fenêtre, sans chevauchement",
     table.concat(cnames, ", ") == ZONES and #bad2 == 0, table.concat(bad2, " ; "))
   check("onglet Zones : Westfall battue (meilleure clé +1), Duskwood atteinte, Wetlands pas atteinte",
-    cols[1].status._text == "Beaten" and (cols[1].keys._text or "") == "Best key +1"
+    cols[1].status._text == "Beaten" and (cols[1].keys._text or "") == "Heroic wins: 1"
     and cols[2].status._text == "Reached" and (cols[2].keys._text or "") == "" and (cols[3].keys._text or "") == ""
     and cols[3].status._text == (H.ns.Zone.playable("wetlands") and "Not reached" or "Coming later"),
     tostring(cols[1].status._text) .. " / " .. tostring(cols[1].keys._text) .. " / " .. tostring(cols[2].status._text))
@@ -10424,19 +10434,23 @@ do
     and #ltt == 1 and ltt[1] == "Win Duskwood to unlock", table.concat(ltt, " | "))
   local k1 = H.hover(cols[1].relics[1])
   local k3 = H.hover(cols[1].relics[2])
-  check("bibelots de clé : +1 débloqué (infobulle du bibelot), +3 verrouillé (« Win Westfall +3 to unlock » seule)",
-    k1[1] == "Test Key Relic" and #k3 == 1 and k3[1] == "Win Westfall +3 to unlock"
-    and cols[1].relicLabels[1]._text == "+1" and cols[1].relicLabels[3]._text == "+5",
+  check("bibelots de clé : +1 débloqué (infobulle du bibelot), +3 verrouillé (« Heroic Westfall: 1 more win » seule)",
+    k1[1] == "Lookout's Spyglass" and #k3 == 1 and k3[1] == "Heroic Westfall: 1 more win"
+    and cols[1].relicLabels[1]._text == "I" and cols[1].relicLabels[3]._text == "III",
     table.concat(k1, " | ") .. " / " .. table.concat(k3, " | "))
   H.settle()
   check("onglet Zones : aucun texte tronqué", #W.truncatedNow() == 0, table.concat(W.truncatedNow(), " ; "))
+  check("progression : bilan de la classe au-dessus des sept zones", vis(scr.campaign)
+    and scr.campaign._text == "1 of 7 bosses defeated   ·   Furthest zone reached: Duskwood"
+    and R.rect(scr.campaign)[2] > R.rect(cols[1].name)[4] and st.zones[1].status == "won"
+    and st.zones[2].status == "reached" and st.zones[3].status == "ahead", scr.campaign._text)
   snap("progression-zones", true)
   noLeague("progression (zones)", ltt)
   clickOption("ptab:cards")
   scr = UI().current
   check("retour à l'onglet Cards : cartes de niveau visibles, colonnes de zones masquées",
     UI().step.tab == "cards" and (vis(scr.cards[1]) or vis(scr.locks[1])) and not vis(scr.zoneCols[1].name)
-    and not vis(scr.zoneCols[1].card) and not vis(scr.zoneCols[1].lock))
+    and not vis(scr.zoneCols[1].card) and not vis(scr.zoneCols[1].lock) and not vis(scr.campaign))
   clickOption("ui:meta")
   check("journal des expéditions", currentKind() == "meta")
   noLeague("journal", H.hover(UI().current.bars[1]))
@@ -10446,28 +10460,21 @@ do
 
   -- 5. Accueil : campagne du Prêtre (Westfall battue, Duskwood la plus loin), clé +1 ; victoire complète à +1 :
   --    six premiers boss regroupés, clé +2 ; le Mage n'a rien
-  local wo, dko = option("zone:westfall"), option("zone:duskwood")
-  check("accueil : Westfall battue, Duskwood la plus loin atteinte (liseré d'or)", currentKind() == "start"
-    and wo.status == "won" and wo.text == "Boss defeated by the Priest, best key +1." and dko.status == "reached"
-    and dko.farthest and button("zone:duskwood").selected and option("zone:wetlands").status == "ahead"
-    and (UI().step.campaign or "") == "Farthest: Duskwood (2/7) · bosses defeated: 1 of 7",
-    tostring(wo.text) .. " / " .. tostring(UI().step.campaign))
-  check("accueil : clé +1 ouverte, choisie par défaut, +2 verrouillée (Nefarian)", UI().step.keyMax == 1
-    and option("key:1").selected and option("key:2").disabled
-    and option("key:2").reason == "Defeat Nefarian at +1 to unlock key +2.", option("key:2").reason)
+  check("accueil : pas de bilan ni de journal après une expédition", currentKind() == "start"
+    and not UI().step.campaign and not vis(UI().current.note) and #ns.Persist.db.journal > 0)
+  check("accueil : le mode héroïque est conservé", UI().step.mode == "heroic" and option("mode:heroic").selected)
   snap("accueil-campagne", true)
   clickOption("go")
   e = EXP()
   if e.phase == "start" then clickOption("skipStartRelic") end
   for i, z in ipairs(ns.Zone.ORDER) do e.beaten[i] = z end
-  e.zone = ns.Zone.ORDER[#ns.Zone.ORDER]
+  e.zone, e.bossId = ns.Zone.ORDER[#ns.Zone.ORDER], "nefarian"
   e.stats.cleared, e.stats.elites, e.stats.bosses = 56, 8, 7
   e.result, e.phase = "won", "done"
   ns.UI.refresh()
   text = UI().step.text or ""
   missing = missingIn(text, { "Nefarian has fallen: the 7 zones are crossed.",
-    "First bosses defeated with the Priest: Duskwood, Wetlands, Stranglethorn Vale, Swamp of Sorrows, Burning Steppes, Blackrock Mountain.",
-    "Mythic Keystone +2 unlocked." })
+    "First bosses defeated with the Priest: Duskwood, Wetlands, Stranglethorn Vale, Swamp of Sorrows, Burning Steppes, Blackrock Mountain." })
   check("bilan d'une victoire complète : boss regroupés, clé +2, commun du compte plus en texte", #missing == 0
     and not text:find("Zones beaten", 1, true) and not text:find("on this account", 1, true),
     table.concat(missing, " / ") .. " <- " .. text)
@@ -10515,11 +10522,13 @@ do
   check("bilan d'une victoire complète : toutes les positions dans le panneau, sans chevauchement, tout vu une fois",
     #sbad == 0 and nSeen == nWant, nSeen .. "/" .. nWant .. " " .. table.concat(sbad, " ; "))
   clickOption("ui:new")
-  check("accueil : clé +2 ouverte après Nefarian à +1", UI().step.keyMax == 2 and not option("key:2").disabled and option("key:3").disabled)
+  check("victoire héroïque complète", ns.Persist.db.meta.classes.priest.heroicWins == 1)
   clickOption("class:mage")
-  local md = option("zone:duskwood")
-  check("Mage : rien d'atteint, clé +0", md.status == "ahead" and option("zone:westfall").status == "ahead"
-    and UI().step.keyMax == 0 and option("key:1").reason == "Defeat Nefarian at +0 to unlock key +1.", md.status)
+  local mageZones = ns.Controller.zoneRows("mage")
+  check("Mage : progression distincte, mode commun", mageZones[2].status == "ahead" and mageZones[1].status == "ahead"
+    and option("mode:heroic").selected and not option("mode:heroic").disabled)
+  clickOption("mode:normal")
+  check("retour en normal possible", option("mode:normal").selected and UI().current.go:GetText() == "Start expedition")
   noLeague("accueil (Mage)")
 
   -- 6. Sauvegarde v4 avec une expédition en cours : reprise dans Westfall --------------------------
@@ -10643,7 +10652,13 @@ do
   local zoneE = {}
   for _, id in ipairs({ "gnoll", "mystic", "murloc", "bandit", "sorcerer", "harvest_golem", "rhahkzor",
     "defias_henchman", "vancleef" }) do zoneE[id] = E[id] end
-  local sig = ser(zoneE, { name = true }) .. ser({ westfall = ns.Encounters.westfall }, { name = true })
+  -- Extraire uniquement le nouveau groupe sur une copie. Conserver intégralement
+  -- l'empreinte d'origine des neuf ennemis et de tous les groupes historiques.
+  local original = deepcopy(ns.Encounters.westfall)
+  local second = table.remove(original.boss, 2)
+  check("Westfall : deuxième boss Iron Reaper en solo", second and #second == 1 and second[1] == "iron_reaper"
+    and E.iron_reaper.boss and ns.Heroic.rule("westfall", second[1]).name == "Loose Rivet")
+  local sig = ser(zoneE, { name = true }) .. ser({ westfall = original }, { name = true })
   -- empreinte du réglage sur le bot human (14/11/2026, docs/zones/westfall.md) ; avant : 3796836427 / 2741
   check("ennemis et groupes de Westfall : chiffres du réglage du 14/11/2026 (empreinte)",
     djb(sig) == 1688472287 and #sig == 2905, djb(sig) .. " " .. #sig)
@@ -10891,8 +10906,10 @@ do
     st.unlocks == nil and #cards == 0 and #icons == 0 and not vis(scr.shelf.head) and not vis(scr.shelf.labels[1] or scr.shelf.head)
     and fmt(pr) == fmt(want), fmt(pr) .. " / " .. fmt(want))
   local tx = st.text or ""
-  check("rien de débloqué : texte « … is behind you », soin, rien d'autre", tx:find("Westfall is behind you", 1, true) ~= nil
-    and tx:find("You recover", 1, true) ~= nil and select(2, tx:gsub("\n", "")) == 1, tx)
+  local bossName = H.ns.Enemies[EXP().bossId].name
+  check("rien de débloqué : zone quittée, soin et nom du prochain boss", tx:find("Westfall is behind you", 1, true) ~= nil
+    and tx:find("You recover", 1, true) ~= nil and tx:find(bossName .. " awaits.", 1, true)
+    and select(2, tx:gsub("\n", "")) == 2, tx)
   snap("entre-zones-sans-deblocage", true)
 end
 
@@ -13890,8 +13907,140 @@ print("UQ  quêtes de classe et légendaires : case de quête (à portée, hors 
 do
   local R = dofile(root .. "/Sim/ui_render.lua")
   R.H = H
-  dofile(root .. "/Sim/ui_quests.lua")({ H = H, check = check, snap = snap, root = root, SEED = SEED, UI = UI,
-    EXP = EXP, button = button, clickOption = clickOption, option = option, currentKind = currentKind, R = R, V = V })
+  local tests = { H = H, check = check, snap = snap, root = root, SEED = SEED, UI = UI,
+    EXP = EXP, button = button, clickOption = clickOption, option = option, currentKind = currentKind, R = R, V = V }
+  dofile(root .. "/Sim/ui_quests.lua")(tests)
+  dofile(root .. "/Sim/ui_party.lua")(tests)
+  dofile(root .. "/Sim/ui_journeys.lua")(tests)
+  dofile(root .. "/Sim/ui_collection.lua")(tests)
+  tests.run = run
+  dofile(root .. "/Sim/ui_moments.lua")(tests)
+  dofile(root .. "/Sim/ui_bosses.lua")(tests)
+  dofile(root .. "/Sim/ui_roads.lua")(tests)
+  dofile(root .. "/Sim/ui_weather.lua")(tests)
+  dofile(root .. "/Sim/ui_defeat.lua")(tests)
+  dofile(root .. "/Sim/ui_mythic.lua")(tests)
+end
+
+print("UC  carnet d'expédition : accueil, itinéraires, menaces et reprise")
+do
+  local R = dofile(root .. "/Sim/ui_render.lua")
+  R.H = H
+  local ns = H.boot(nil)
+  H.slash("")
+  H.settle()
+  clickOption("class:warlock")
+  H.settle()
+  local home = UI().current
+  check("profil du Démoniste : trois cartes du deck et son niveau", home.identity._text:find("Warlock", 1, true)
+    and home.samples[1].cardId == "shadow_bolt" and home.samples[2].cardId == "corruption"
+    and home.samples[3].cardId == "malefic_grasp")
+  snap("carnet-accueil", true)
+  clickOption("class:priest")
+  check("changement de classe : cartes et conseil remplacés", home.samples[1].cardId == "smite"
+    and home.intro._text == ns.Art.classIntro.priest)
+  clickOption("ui:progress")
+  clickOption("ptab:talents")
+  local cp = UI().current
+  check("progression : aucune icône de classe sur l'expérience",
+    R.rect(cp.tabs[#cp.tabs])[3] < R.rect(cp.bar)[1])
+  check("arbre neuf : seul le premier palier est allumé",
+    cp.tv.rail:IsVisible() and cp.tv.steps[1].glow:IsVisible() and not cp.tv.steps[2].glow:IsVisible())
+  clickOption("ui:back")
+  ns.Controller.makeSeed = function() return 1 end
+  clickOption("go")
+  H.settle()
+  local map, exp = UI().current, EXP()
+  local id = UI().step.options[1].id
+  local node = map.optionButtons[id]
+  local before = deepcopy(exp)
+  run(node, "OnEnter")
+  H.advance(0.25)
+  check("aperçu d'un embranchement sans action de jeu", map.previewNode == node.node and deepeq(exp, before))
+  snap("carnet-route", true)
+  run(node, "OnLeave")
+  check("fin du survol : toutes les branches reviennent", not map.previewNode
+    and map.optionButtons[UI().step.options[2].id].face._calls.SetAlpha[1] == 1)
+  clickOption(id)
+  H.settle()
+  local c, v = exp.combat, V()
+  local total = 0
+  for _, e in ipairs(c.enemies) do
+    local intent = ns.Combat.intentInfo(c, e)
+    total = total + intent.damage * intent.times
+  end
+  check("attaques annoncées : somme des ennemis", total > 0 and v.threat.total == total and v.threat:IsVisible())
+  c.enemies[1].st.stunned = 1
+  c.player.block = 9
+  v:Render(true)
+  check("un ennemi étourdi ne contribue pas au total, Absorb est à jour", v.threat.total < total and v.threat.block == 9)
+  c.enemies[1].st.stunned = nil
+  v:Render(true)
+  UI().close("landing")
+  before = deepcopy(exp)
+  UI().open("flight")
+  check("reprise : rappel temporaire et combat inchangé", UI().recap:IsVisible()
+    and UI().recap.place._text:find("Turn", 1, true) and deepeq(exp, before))
+  snap("carnet-reprise", true)
+  H.advance(4)
+  check("rappel masqué automatiquement", not UI().recap:IsShown())
+  ns.Controller.abandon()
+  check("bilan : or, reliques et taille du deck", UI().current.recap._text:find("Gold earned", 1, true)
+    and #UI().step.recap == 3)
+  ns.Controller.ending.summary.quest = { story = "warlock_affliction", chapter = 3,
+    unlocks = ns.Quest.chapterUnlocks("warlock_affliction", 3) }
+  ns.Controller.ending.entry.class = "warlock"
+  UI().refresh()
+  H.settle()
+  check("bilan : chapitre résolu et récompense de quête", UI().step.completed:find("Chapter 3", 1, true)
+    and UI().step.unlocks)
+  snap("carnet-bilan", true)
+end
+
+print("UH  mode héroïque : lancement, carte, boss et réaction pendant le tour")
+do
+  local ns = H.boot(nil)
+  ns.Persist.db.meta.quests.warlock_affliction = 3
+  H.slash("")
+  clickOption("class:warlock")
+  clickOption("legend:everlasting_affliction")
+  clickOption("mode:heroic")
+  H.settle()
+  snap("heroic-start", true)
+  ns.Controller.makeSeed = function() return 7 end -- VanCleef
+  clickOption("go")
+  H.settle()
+  local exp = EXP()
+  check("Héroïque avec la légendaire choisie", exp.mode == "heroic" and exp.legend == "everlasting_affliction")
+  local boss = exp.map.nodes[#exp.map.nodes]
+  check("pouvoir annoncé sur la carte", table.concat(H.hover(button("path:" .. boss.id)), " "):find("Ambush", 1, true))
+  snap("heroic-map", true)
+  exp.floor = boss.floor
+  ns.Expedition.startFight(exp, "boss")
+  local c = exp.combat
+  c.hand = {}
+  for i, id in ipairs({ "demon_skin", "demon_skin", "demon_skin", "corruption", "shadow_bolt" }) do
+    c.hand[i] = { id = id, up = false, uid = 700 + i }
+  end
+  c.player.mana = 5
+  UI().refresh()
+  H.settle()
+  check("coup simple converti sur la carte en main", ns.Art.warlockCardText(c, c.hand[5], ns.Cards.shadow_bolt)
+    == "Apply DoT 2.")
+  check("intention héroïque du boss", table.concat(H.hover(enemySlot(1).intent), " "):find("third card", 1, true))
+  local function defend()
+    H.click(V().cards[1])
+    H.click(V().cards[1])
+    H.settle()
+  end
+  defend()
+  defend()
+  check("annonce avant la troisième carte", UI().zone._text:find("2/3", 1, true), UI().zone._text)
+  snap("heroic-warning", true)
+  defend()
+  check("arrivée du saboteur sans terminer le tour", c.round == 1 and c.enemies[2] and
+    c.enemies[2].id == "defias_sapper" and enemySlot(2).intent:IsVisible() and UI().zone._text:find("Spent", 1, true))
+  snap("heroic-ambush", true)
 end
 
 print("U16 méthodes d'API inconnues appelées")

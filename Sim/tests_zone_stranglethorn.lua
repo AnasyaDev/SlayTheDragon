@@ -543,10 +543,10 @@ return function(T)
     return exp
   end
 
-  test("Rencontres : huit dans la zone, combats valides, tirables ; Gurubashi Arena jamais tirée", function()
+  test("Rencontres : dix-neuf dans la zone, combats valides, tirables ; Gurubashi Arena jamais tirée", function()
     local ids = {}
     for id, ev in pairs(ns.Events) do if ev.zone == "stranglethorn" then ids[#ids + 1] = id end end
-    eq(#ids, 8)
+    eq(#ids, 8 + 2 + 7 + 1 + 1, "rencontres locales, débuts de voyage, arrivées, passage secret et phénomène")
     local pools = ns.Encounters.stranglethorn
     for _, id in ipairs(ids) do
       for _, ch in ipairs(ns.Events[id].choices) do
@@ -558,7 +558,7 @@ return function(T)
     local exp = newExp()
     local pool = {}
     for _, id in ipairs(X.eventPool(exp)) do pool[id] = true end
-    assert(pool.booty_bay_docks and pool.nesingwary_expedition and not pool.gurubashi_arena)
+    assert(pool.booty_bay_docks and pool.nesingwary_expedition and not pool.gurubashi_arena and not pool.secret_stranglethorn)
     local w = newExp({ zone = "westfall" })
     for _, id in ipairs(X.eventPool(w)) do assert(ns.Events[id].zone ~= "stranglethorn", id) end
   end)

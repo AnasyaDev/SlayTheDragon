@@ -41,6 +41,10 @@ Q.NODE_NAME = "Class Quest"
 -- Déclare une histoire (Data/Quests.lua). Chaque chapitre reçoit n (rang) et story (id).
 function Q.define(id, t)
   t.id = id
+  -- La récompense principale entre au deck. Toutes les voies deviennent
+  -- disponibles au prochain départ avec le même progrès de compte.
+  t.legendaries = { t.legendary }
+  for _, alt in ipairs(t.alternatives or {}) do t.legendaries[#t.legendaries + 1] = alt end
   for k, ch in ipairs(t.chapters) do
     ch.n, ch.story = k, id
   end
@@ -203,6 +207,7 @@ function Q.take(exp)
   if not q or q.status ~= "pending" then return false end
   local ch = Q.chapterDef(q.story, q.chapter)
   q.status, q.progress, q.stage = "active", 0, 0
+  if ch.party and not ch.party.duel then X.startParty(exp, ch.party) end
   if ch.item.card then X.addCard(exp, ch.item.card) end
   if ch.item.relic then X.gainRelic(exp, ch.item.relic) end
   return true
@@ -256,6 +261,13 @@ Q.REWARDS = {
       if Card.isLegendary(ns.Cards[exp.deck[i].id]) then return end
     end
     exp.deck[#exp.deck + 1] = { id = e[2], up = false }
+    if ns.Cards[e[2]].party then
+      -- Le groupe du duel continue dans la même zone, pertes comprises.
+      local dead = exp.party and exp.party.dead
+      X.startParty(exp)
+      exp.party.dead = dead or {}
+      exp.legend = e[2]
+    end
   end,
 }
 
@@ -271,6 +283,7 @@ function Q.complete(exp)
     if not f then error("unknown quest reward: " .. tostring(e[1])) end
     f(exp, e, ch)
   end
+  if ch.party and exp.party and exp.party.trial then exp.party = nil end
   return true
 end
 
@@ -286,8 +299,15 @@ end
 Q.GOALS = {
   -- { "winWithout", type } : gagner un combat sans jouer de carte de ce type (« attack »)
   winWithout = {
-    afterFight = function(exp, q, ch, c)
+    afterFight = function(exp, q, ch, c, fight)
+      if ch.goal.kinds and not ch.goal.kinds[fight.kind] then return end
       if c.result == "won" and (c.tally["type:" .. ch.goal[2]] or 0) == 0 then Q.complete(exp) end
+    end,
+  },
+  -- Une épreuve à réussir en un seul combat. La carte portée alimente le compteur du combat.
+  trial = {
+    afterFight = function(exp, q, ch, c)
+      if c.result == "won" and (c.tally[ch.goal[2]] or 0) >= ch.goal[3] then Q.complete(exp) end
     end,
   },
   -- { "count", compteur, steps = { … } } : compteur de combat (c.tally) cumulé sur l'expédition (combats gagnés) ;
@@ -318,6 +338,7 @@ Q.GOALS = {
         apply = function(e)
           e.hp = e.hp - cost
           q.fight = true
+          if ch.party and ch.party.duel then X.startParty(e, ch.party) end
           local kind = g.kind or "elite"
           X.startFight(e, kind, "quest", X.rollReward(e, kind), { group = U.copyArr(g.fight) })
           return "stay"
@@ -327,7 +348,18 @@ Q.GOALS = {
     afterFight = function(exp, q, ch, c)
       if not q.fight then return end
       q.fight = nil
-      if c.result == "won" then Q.complete(exp) end
+      if c.result ~= "won" then return end
+      if ch.goal.survivors then
+        local alive = 0
+        for _, u in ipairs(c.party or {}) do if not u.dead then alive = alive + 1 end end
+        if alive < ch.goal.survivors then
+          q.status, q.failedAt = "failed", exp.stats.combats
+          Q.REWARDS.removeItem(exp, nil, ch)
+          if exp.party and exp.party.trial then exp.party = nil end
+          return
+        end
+      end
+      Q.complete(exp)
     end,
   },
 }
@@ -397,8 +429,8 @@ function Q.legendaries(meta, class)
   local mq = meta and meta.quests
   for _, sid in ipairs(Q.stories(class)) do
     local st = ns.Quests[sid]
-    if st.legendary then
-      list[#list + 1] = { id = st.legendary, story = sid, unlocked = Q.finished(mq, sid) }
+    for _, id in ipairs(st.legendaries) do
+      list[#list + 1] = { id = id, story = sid, unlocked = Q.finished(mq, sid) }
     end
   end
   return list
@@ -408,7 +440,9 @@ end
 function Q.legendaryUnlocked(meta, id)
   local mq = meta and meta.quests
   for sid, st in pairs(ns.Quests) do
-    if st.legendary == id and Q.finished(mq, sid) then return true end
+    for _, choice in ipairs(st.legendaries) do
+      if choice == id then return Q.finished(mq, sid) end
+    end
   end
   return false
 end
@@ -434,6 +468,9 @@ function Q.chapterUnlocks(story, n)
   end
   table.sort(out.cards)
   local st = ns.Quests[story]
-  if st and n == #st.chapters then out.legendary = st.legendary end
+  if st and n == #st.chapters then
+    out.legendary = st.legendary
+    if st.alternatives then out.alternatives = U.copyArr(st.alternatives) end
+  end
   return out
 end

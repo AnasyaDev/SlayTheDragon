@@ -29,11 +29,15 @@ In development. Everything described below is playable, but numbers, cards and s
 - Fights are turn-based: you draw five cards, spend 3 mana a turn on attacks, skills and powers, and see what each enemy intends to do next. Enemies cast spells that some of your cards can interrupt.
 - After a fight you choose a card to add to your deck. Gold buys cards, relics and potions at the merchant; campfires let you rest or upgrade a card.
 - Beating a zone boss takes you to the next zone with your deck, relics, gold and potions, and heals half of your maximum health. Every zone after Westfall adds its own rule to the expedition.
-- Defeating Nefarian at the end of Blackrock Mountain wins the expedition.
+- Defeating Nefarian or Ashenwing at the end of Blackrock Mountain wins the expedition.
+- Some encounters change what happens in a later zone. Rescue the trader in Westfall and he will offer a 25% discount in Duskwood. These encounters have a green title. A follow-up takes place before the first stage of its destination.
+- One zone per expedition has a special rule. After your second stop there, choose one of two new rules or keep the original through the boss fight. Hover over the lightning bolt to check the active rule.
+- Watch for a crown on the map in Duskwood, Stranglethorn Vale or Blackrock Mountain. Challenge a secret guardian for a legendary relic or keep the original fight.
+- After a loss, choose **Review defeat** to inspect the last hits, your actions, your most played cards and your legendary. You can return to the results before starting again.
 
 ## Classes
 
-All five classes are available from the start. Each has its own class resource, three paths (talent trees) of cards, a starting deck and a starting relic.
+All seven classes are available from the start. Each has its own class resource, three paths (talent trees) of cards, a starting deck and a starting relic.
 
 | Class | Resource | Paths |
 |---|---|---|
@@ -42,27 +46,35 @@ All five classes are available from the start. Each has its own class resource, 
 | Rogue | Combo (up to 5) | Assassination, Combat, Subtlety |
 | Mage | Arcane Charges (up to 4) | Fire, Frost, Arcane |
 | Hunter | Frenzy (up to 5), with a pet that attacks on its own | Beast Mastery, Marksmanship, Survival |
+| Druid | Shared reserve across forms | Feral, Balance, Restoration |
+| Warlock | Soul Shards | Affliction, Demonology, Destruction |
 
 ## The campaign
 
-An expedition always starts in Westfall and crosses the seven zones in order:
+An expedition starts in Westfall and crosses seven zones in order. Each zone has two possible bosses. Check the map when you arrive and hover over the boss portrait for a tactical hint.
 
-1. Westfall (Edwin VanCleef)
-2. Duskwood (Morbent Fel)
-3. Wetlands (Chieftain Nek'rosh)
-4. Stranglethorn Vale (Jin'do the Hexxer)
-5. Swamp of Sorrows (Somnus)
-6. Burning Steppes (Grark Lorkrub)
-7. Blackrock Mountain (Lord Victor Nefarius, who becomes Nefarian during the fight)
+1. Westfall (Edwin VanCleef or Iron Reaper)
+2. Duskwood (Morbent Fel or Gravehowl)
+3. Wetlands (Chieftain Nek'rosh or Mirejaw)
+4. Stranglethorn Vale (Jin'do the Hexxer or Gloomfang)
+5. Swamp of Sorrows (Somnus or Hollowroot)
+6. Burning Steppes (Grark Lorkrub or Kilnheart)
+7. Blackrock Mountain (Nefarian or Ashenwing)
 
 Every boss you beat counts right away, even if the expedition ends later.
 
 ## Progression
 
-- **Class level (1 to 7)**: each class earns experience on every expedition, won or lost. Levels unlock more cards and relics for that class.
-- **Epic cards**: each class has one epic card per zone, unlocked the first time that class beats the zone boss. An epic is earned during an expedition (from elites or the merchant), you carry at most one, and it acts as a rule that is active from the start of every fight.
-- **Account unlocks**: the first time any class beats a zone boss, new neutral cards, relics, potions and encounters join every class's pool.
-- **Mythic Keystones**: beating Nefarian with a class at key +N opens key +N+1 for that class, up to +5. Each key adds an affix (Fortified, Tyrannical, Bolstering, Necrotic, Famine) and more experience.
+- **Class levels** run from 1 to 25. Each level after the first grants a talent point. Seven content tiers unlock cards and relics.
+- **Epic cards** can be collected from elites and merchants. Several can coexist in one deck.
+- **Class stories** span expeditions. There are 20 stories with three chapters each and 23 legendary cards. Druids have Feral and Restoration stories. Each of the other six classes has a story for each of its three specializations. The selected talent specialization takes priority over other unfinished stories. Read the clues on the items you receive. Complete the story to earn a legendary card, then choose it at the start of future expeditions.
+- **Progress** includes two tabs for each class. Open **Stories** to check chapter rewards and **Collection** to browse discovered cards, legendaries and variants. Cards stay discovered after removal from your deck. Older saves can recover cards from the current deck and past decks still in the journal.
+- **Four Druid paths** unlock together after The Borrowed Skin. Keep shapeshifting with The Wild Within, or choose Claw, Fang or Moon for a permanent form, a transformed deck and a new class spell. Healing cards work in all three forms.
+- **Druid of the Grove** unlocks through The Ones We Carry. Pick the Restoration talent specialization to prioritize it, or complete The Borrowed Skin first. Click a portrait to heal or buff an ally. Wild Bond boosts the Bear’s protection, the Cat’s strike or the Moonkin’s area damage on their next action. Oak Ward protects now and again next turn. Pack Roar boosts the whole group and draws a card. Hover before committing to preview the outcome. From Stranglethorn onward, companions gain maximum health each zone. Hover over their portraits to see the next increase. Survivors recover between fights. Fallen allies return in the next zone.
+- **Heroic difficulty** opens for every class once the account has earned its first legendary. Equipping one is optional. Heroic is balanced with a legendary in mind. Hover over the boss on the map to see its special rule. Check the warning above the battlefield before playing another card. Kill VanCleef’s sapper to stop Ambush. Watch for a response to your legendary when Nefarian takes dragon form.
+- **Mythic difficulty** opens for the whole account after winning a Heroic expedition. Keep all your talents. Bosses retain their Heroic abilities. Elites and bosses have extra health and use Dread Ward every other turn. Remove the marked enemy’s Absorb or reach its HP before the end of that turn to avoid losing 15 HP.
+- **Heroic rewards** are earned separately by each class. Each zone has three relics to unlock with successive Heroic or Mythic wins against either boss. Previous Keystone rewards count toward these ranks. Existing Keystone expeditions can be finished.
+- **Account unlocks** add neutral cards, relics, potions and encounters to every class's pool on the first defeat of each zone boss.
 
 Progress is stored in the `SlayTheDragonDB` saved variable and shared by every character of the account.
 
@@ -73,6 +85,8 @@ Progress is stored in the `SlayTheDragonDB` saved variable and shared by every c
 3. Restart the game client (a new addon is not picked up by `/reload`).
 
 ## Development
+
+The [development roadmap](docs/feuille-de-route.md) tracks class stories, tuning results and future work. Run `lua5.1 Sim/tests_paths.lua`, `lua5.1 Sim/tests_stories.lua`, `lua5.1 Sim/tests_druid_forms.lua` and `lua5.1 Sim/tests_quests.lua` to check the stories and legendary effects.
 
 The game rules (`Core/`, `Data/`) are plain Lua 5.1 with no WoW API, so they run outside the game.
 

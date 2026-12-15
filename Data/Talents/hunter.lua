@@ -41,6 +41,12 @@ local function everyText(n)
 end
 local function careful(dst) return dst ~= nil and not dst.dead and dst.hp * 2 > dst.maxHp end
 
+local function naturalMending(c)
+  if c.result or c.cls.mendRound == c.round or not (c.kind == "elite" or c.kind == "boss") then return end
+  c.cls.mendRound = c.round
+  Combat.heal(c, c.player, HT.mend)
+end
+
 local nodes = {
   -- Rangée 1 (ouverte d'emblée) ----------------------------------------------------------------------------------
   TC.toughness({ row = 1, ranks = 3, hp = HT.hp }),
@@ -55,8 +61,14 @@ local nodes = {
       end,
     } },
   { id = "unleashed_fury", row = 1, ranks = 1, name = "Unleashed Fury", icon = "ability_hunter_ferociousinspiration",
-    text = { ("Pet attacks against elites and bosses deal %d more."):format(HT.fury) },
+    text = { ("Against elites and bosses, pet attacks deal %d more. Deadeye gains this bonus per Aim."):format(HT.fury) },
     -- (contre les élites et les boss seulement, c.kind ; à chaque combat avant le recalage du 19/11/2026)
+    hooks = {
+      aimDamage = function(c, src, v, n)
+        if c.kind == "elite" or c.kind == "boss" then return v + HT.fury * n end
+        return v
+      end,
+    },
     const = { PET_BASE = function(v, src, c)
       if c and (c.kind == "elite" or c.kind == "boss") then return v + HT.fury end
       return v
@@ -131,13 +143,10 @@ local nodes = {
   -- (rangée 3 et à chaque combat avant le recalage du 19/11/2026 : +12 points dans l'arbre au palier 60 %)
   -- round du dernier soin dans l'état de classe (c.cls, copié par Combat.clone)
   { id = "natural_mending", row = 4, ranks = 1, name = "Natural Mending", icon = "spell_nature_healingwavegreater",
-    text = { ("Pet attacks against elites and bosses: heal %d, once per turn."):format(HT.mend) },
+    text = { ("Pet attacks or scouting against elites and bosses: heal %d once per turn."):format(HT.mend) },
     hooks = {
-      onPetAttack = function(c, src)
-        if c.result or c.cls.mendRound == c.round or not (c.kind == "elite" or c.kind == "boss") then return end
-        c.cls.mendRound = c.round
-        Combat.heal(c, c.player, HT.mend)
-      end,
+      onPetAttack = naturalMending,
+      onScout = naturalMending,
     } },
   -- (deux rangs à 4 Frenzy, et une carte au rang 2, avant le recalage du 19/11/2026)
   { id = "go_for_the_throat", row = 4, ranks = 1, name = "Go for the Throat", icon = "ability_hunter_carve",

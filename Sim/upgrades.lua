@@ -86,7 +86,7 @@ function Up.missing(ns, group)
   local r = { total = 0, tiers = { 0, 0, 0 }, no2 = {}, no3 = {} }
   for id, d in pairs(ns.Cards) do
     -- (sort de classe, classSpell : jamais amélioré, hors du compte)
-    if Up.groupOf(d) == group and not d.classSpell then
+    if Up.groupOf(d) == group and not d.classSpell and not d.noUpgrade then
       r.total = r.total + 1
       local n = ns.Card.tiers(id)
       for i = 1, n do r.tiers[i] = r.tiers[i] + 1 end

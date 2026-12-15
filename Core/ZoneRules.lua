@@ -56,6 +56,16 @@ function ZR.counterChanged(c, zone, key, n, d)
   Combat.log(c, { t = "counter", zone = zone, key = key, n = n, d = d })
 end
 
+-- Mortal Wound est partagé par les Dragonmaw et le gardien du rituel.
+-- Le crochet heal sert au soin réel et à la prévisualisation de Siphon Life.
+function ZR.mortalWoundHeal(c, z, v)
+  if (c.player.st.mortal_wound or 0) > 0 and v > 0 then
+    Combat.zstat(c, "mortalWoundHealLost", v - math.floor(v / 2))
+    return math.floor(v / 2)
+  end
+  return v
+end
+
 -- Genre du combat en cours (« combat », « elite », « boss » ; nil hors expédition).
 function ZR.kind(c) return c.kind end
 

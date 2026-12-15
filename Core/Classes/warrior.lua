@@ -40,8 +40,14 @@ ns.ClassRules.warrior = {
   -- Titan's Grip, reste de Rage dépensée sous Anger Management).
   botKey = function(c)
     local cls = c.cls
-    return (c.player.st.force or 0) .. ":" .. (cls.hurt and 1 or 0) .. ":" .. (cls.hurtLast and 1 or 0)
+    local k = (c.player.st.force or 0) .. ":" .. (cls.hurt and 1 or 0) .. ":" .. (cls.hurtLast and 1 or 0)
       .. ":" .. (cls.tgAttacks or 0) .. ":" .. (cls.amSpent or 0)
+    if c.legendary and c.legendary.id == "red_tempo" then
+      k = k .. ":" .. (cls.tempo or 0) .. ":" .. (cls.lastHand or "-")
+        .. (cls.flipHand and ":f" or "") .. (cls.rush and ":r" or "")
+        .. (cls.legendRound == c.round and ":s" or "")
+    end
+    return k
   end,
   -- Bots : valeur propre (unités de Bots.W, 10 = 1 PV). Anger Management : la Rage déjà dépensée vers le
   -- prochain cran de recharge vaut une part d'un cran.

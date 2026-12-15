@@ -7,6 +7,7 @@
 --        startZone (diagnostic : départ dans cette zone avec le deck de départ), maxZone (diagnostic : arrêt après
 --        le boss de cette zone), zone (alias : startZone = maxZone = zone, une zone seule),
 --        zones (0..7 : zones gagnées par le compte et la classe, à toutes les clés),
+--        account (méta réelle, déblocages et quêtes du compte, à enregistrer par Meta.record après la partie),
 --        meta ("start"|"exalted" : alias de zones=0 et zones=7), level (palier de contenu 1..7, défaut 7),
 --        talents = { [nœud] = rang }, spec (arbre de talents de la classe, docs/talents.md ; défaut : aucun),
 --        epic (id d'une carte épique imposée au deck de départ),
@@ -286,6 +287,50 @@ return function(ns)
   SE.KIND_SCORE.quest = function() return SE.QUEST_NODE end
   SE.EFFECT_VALUE.questTake = function() return SE.QUEST_TAKE end
   SE.EFFECT_VALUE.questDecline = function() return 0 end
+
+  -- Le bot juge la promesse affichée (une potion vaut 1) sans connaître les
+  -- choix ni les tirages de la suite. Plus la zone est loin, plus il décote.
+  SE.EFFECT_VALUE.secret = function(exp, e)
+    local id = exp.event.offer and exp.event.offer[e[2]]
+    if not id then return 0 end
+    local elite = exp.map.nodes[exp.node].kind == "elite"
+    if exp.hp / exp.maxHp < (elite and 0.30 or 0.55) then return -1 end
+    if id == "blood_pact" and exp.hp * 2 <= exp.maxHp then return 6 end
+    if id == "crown_of_the_fallen" then return X.nextZone(exp) and 5 or 2 end
+    return 4
+  end
+  -- Phénomène local. Évaluer la main probable à partir du deck connu,
+  -- sans lire les prochains combats ni la pioche.
+  SE.EFFECT_VALUE.weatherChoice = function(exp, e)
+    local n, skills, cheap, up = #exp.deck, 0, 0, 0
+    for _, card in ipairs(exp.deck) do
+      local d = Card.def(card)
+      if d.type == "skill" then skills = skills + 1 end
+      if (d.cost or 1) <= 1 then cheap = cheap + 1 end
+      if Card.level(card) > 0 then up = up + 1 end
+    end
+    local low = exp.hp * 2 < exp.maxHp
+    local value = {
+      sails = low and 0 or 1, canvas = cheap * 3 < n * 2 and 1 or 0,
+      echo = skills * 4 < n and 1.5 or 0, bell = skills * 3 >= n and 1 or 0,
+      flood = cheap * 3 < n * 2 and 1 or 0, ebb = low and 1.5 or 0.5,
+      trail = 0.5, snare = low and 1.5 or 0,
+      basin = low and 2 or 1, roof = cheap * 2 < n and 1 or 0.5,
+      burn = low and -1 or 1, vent = cheap * 3 >= n * 2 and 1 or 0,
+      temper = up == 0 and -2 or low and 1.5 or 0,
+      pair = up > 0 and up < n and 1 or -2,
+      keep = 0.5,
+    }
+    return value[e[2]]
+  end
+  SE.EFFECT_VALUE.roadShop = function(exp, e)
+    return math.min(exp.gold, 180) * (e[2] / 100) * 0.03 / X.priceFactor(exp)
+  end
+  SE.EFFECT_VALUE.journey = function(exp, e)
+    local distance = ns.Zone.order(ns.Events[e[2]].zone) - ns.Zone.order(exp.zone)
+    local value = e[3] == "danger" and -1 or e[3] == "trade" and 0.6 or 1.3
+    return value * (0.8 ^ distance)
+  end
   for sid, st in pairs(ns.Quests or {}) do
     for _, ch in ipairs(st.chapters) do
       if ch.goal[1] == "campfire" then
@@ -329,6 +374,7 @@ return function(ns)
     local node = exp.map.nodes[id]
     local hpRatio = exp.hp / exp.maxHp
     local v = kindScore(node.kind, hpRatio, exp.gold, X.removePrice(exp)) * (0.85 ^ depth)
+    if depth == 0 and hpRatio >= 0.55 and ns.Roads.gate(exp) == id then v = v + 3 end
     local best = 0
     for i = 1, #node.next do
       local w = pathValue(exp, node.next[i], depth + 1)
@@ -592,6 +638,7 @@ return function(ns)
     local ratio = exp.hp / exp.maxHp
     if node.kind == "elite" then ratio = ratio + H.daring end
     local v = kindScore(node.kind, ratio, exp.gold, X.removePrice(exp)) * (0.85 ^ depth)
+    if depth == 0 and ratio >= 0.55 and ns.Roads.gate(exp) == id then v = v + 3 end
     if depth + 1 >= H.pathDepth then return v, { id } end
     local best, bestRoute = 0, nil
     for i = 1, #node.next do
@@ -642,7 +689,7 @@ return function(ns)
       local ch = X.choices(exp)
       -- il suit la route choisie plus tôt, sans la revoir à chaque pas (replan : part des pas où il la revoit ;
       -- toujours sous la moitié de ses PV, moins daring)
-      if humanRoute and Rng.float(hrng) >= H.replan and exp.hp >= exp.maxHp * (0.5 - H.daring) then
+      if humanRoute and not ns.Roads.gate(exp) and Rng.float(hrng) >= H.replan and exp.hp >= exp.maxHp * (0.5 - H.daring) then
         local nextId = humanRoute[1]
         for i = 1, #ch do
           if ch[i][1] == "path" and ch[i][2] == nextId then
@@ -737,9 +784,10 @@ return function(ns)
       local def = ns.Events[ev.id]
       local ch = X.choices(exp)
       local best, bestV
+      local noise = def.weather and Rng.stream(exp.seed, "weather:bot") or hrng
       for i = 1, #ch do
         if ch[i][1] == "choose" then
-          local v = eventValue(exp, def, ch[i][2]) + H.eventNoise * Bots.gauss(hrng)
+          local v = eventValue(exp, def, ch[i][2]) + H.eventNoise * Bots.gauss(noise)
           if not bestV or v > bestV then best, bestV = ch[i], v end
         end
       end
@@ -822,17 +870,25 @@ return function(ns)
   function SE.questAvoid(exp, f)
     local avoidType
     local q = exp.quest
-    if q and q.status == "active" and f.kind ~= "boss" and ns.Quest.hasItem(exp) then
+    if q and q.status == "active" and ns.Quest.hasItem(exp) then
       local ch = ns.Quest.chapterDef(q.story, q.chapter)
-      if ch.goal[1] == "winWithout" then avoidType = ch.goal[2] end
+      if ch.goal[1] == "winWithout" and (not ch.goal.kinds or ch.goal.kinds[f.kind]) then
+        avoidType = ch.goal[2]
+      end
     end
     local keepTemp = f.kind == "combat"
     return avoidType, keepTemp or nil
   end
 
-  function SE.play(opts)
-    local seed = opts.seed or 1
-    onlyPath = opts.path
+  local function expeditionOptions(opts, seed)
+    if opts.account then
+      local x = assert(Meta.expeditionOpts(opts.account, {
+        seed = seed, class = opts.class, mode = opts.mode, path = opts.legendary,
+        stats = true, quiet = opts.quiet ~= false,
+      }))
+      x.bosses = opts.bosses
+      return x
+    end
     local level = opts.level or Meta.MAX_TIER
     -- zones=N : le compte et la classe ont gagné les N premières zones, à toutes les clés (commun, cartes
     -- de zone, bibelots de clé) ; meta=start = zones=0, meta=exalted = zones=7 (tout débloqué).
@@ -865,10 +921,16 @@ return function(ns)
     local maxZone = opts.maxZone or opts.zone
     local so, mo = ns.Zone.order(startZone), ns.Zone.order(maxZone)
     if so and mo and mo < so then maxZone = startZone end
-    local xopts = { seed = seed, class = opts.class or "priest", zone = startZone, lastZone = maxZone,
-      key = opts.key or 0, unlocks = unlocks, flags = flags, stats = true, quiet = opts.quiet ~= false,
+    return { seed = seed, bosses = opts.bosses, class = opts.class or "priest", zone = startZone, lastZone = maxZone,
+      key = opts.key or 0, mode = opts.mode, unlocks = unlocks, flags = flags, stats = true, quiet = opts.quiet ~= false,
       epic = opts.epic ~= "none" and opts.epic or nil, -- epic=none : aucune épique (le bot les refuse toutes)
       path = opts.legendary, quest = opts.quest == true } -- quête de classe : seulement si demandée (quest=on)
+  end
+
+  function SE.play(opts)
+    local seed = opts.seed or 1
+    onlyPath = opts.path
+    local xopts = expeditionOptions(opts, seed)
     local exp = X.new(xopts)
     -- opts.act (exp, action) -> ok, raison : remplace Expedition.act (enregistrement, Sim/tests_replay.lua) ;
     -- opts.onNew(exp, options de Expedition.new) : appelé juste après la création

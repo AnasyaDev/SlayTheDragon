@@ -168,7 +168,7 @@ return function(T)
 
   -- 3. Boss : Unholy Shield, Morbent's Bane, crans de phase ------------------------------------------------
   do
-    local e, ns = duskwoodRun(T.SEED + 12)
+    local e, ns = duskwoodRun(7) -- Morbent Fel
     local X = ns.Expedition
     X.startFight(e, "boss")
     ns.UI.refresh()

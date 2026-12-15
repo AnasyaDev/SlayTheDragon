@@ -1,5 +1,5 @@
 -- Méta-progression du compte : niveau de classe (expérience), campagne (boss de zone battus par classe et par
--- le compte, zone la plus loin atteinte par classe), clés mythiques par classe, affixes. Données simples :
+-- le compte, zone la plus loin atteinte par classe), rangs de récompenses héroïques. Données simples :
 -- meta = { runs = n, zones = { [zone] = true } (boss de zone battus par le compte, toutes classes),
 --          classes = { [classe] = { xp, runs, wins (Nefarian battu), keyMax (clé la plus haute ouverte),
 --                                   bestKey (meilleure clé d'une victoire complète, -1 : aucune),
@@ -122,113 +122,6 @@ function Meta.classContent(class, level)
 end
 
 ---------------------------------------------------------------------------
--- Affixes mythiques (cumulatifs : la clé +N active les affixes 1..N)
----------------------------------------------------------------------------
--- hooks : crochets de combat (même forme que ceux des bibelots, src = id de l'affixe).
--- run   : crochets d'expédition (même forme que relic.run).
-ns.Affixes = ns.Affixes or {}
-local A = ns.Affixes
-Meta.MAX_KEY = 5
-Meta.AFFIX_ORDER = { "fortified", "tyrannical", "bolstering", "necrotic", "famine" }
-
--- Intensité des affixes, réglée par la simulation (bot heuristique, acte 1, 2 000 à
--- 3 000 expéditions) pour perdre environ 5 points de victoire par niveau. Le boss est le
--- seul vrai verrou de l'acte 1 : +20 % sur VanCleef coûtait 57 points, d'où un bonus de
--- boss plus faible et des boss exclus de Galvanisant (comme en jeu). À re-mesurer quand
--- l'équilibrage des combats change (Sim/sim.lua runner=expedition key=N, docs/expedition.md).
-Meta.AFFIX = {
-  fortified = { hp = 0.12 },                      -- ennemis normaux : PV
-  tyrannical = { eliteHp = 0.05, eliteDamage = 0.05, bossHp = 0.03, bossDamage = 0 },
-  bolstering = { force = 1 },                      -- Force donnée aux survivants (hors boss)
-  necrotic = { step = 0.05, cap = 6 },             -- soins −5 % par coup reçu, −30 % au plus
-  famine = { rest = 0.20 },                        -- fraction soignée au feu de camp
-}
-local P = Meta.AFFIX
-
-local function scale(v, f) return floor(v * (1 + f) + 0.5) end
-local function pct(f) return floor(f * 100 + 0.5) end
-
-A.fortified = {
-  name = "Fortified", level = 1,
-  text = ("Normal enemies: +%d%% HP."):format(pct(P.fortified.hp)),
-  hooks = {
-    enemyHp = function(c, src, v, def)
-      if def.elite or def.boss then return v end
-      return scale(v, P.fortified.hp)
-    end,
-  },
-}
-
-A.tyrannical = {
-  name = "Tyrannical", level = 2,
-  text = ("Elites: +%d%% HP and damage. Bosses: +%d%% HP%s.")
-    :format(pct(P.tyrannical.eliteHp), pct(P.tyrannical.bossHp),
-      P.tyrannical.bossDamage > 0 and (" and +%d%% damage"):format(pct(P.tyrannical.bossDamage)) or ""),
-  hooks = {
-    enemyHp = function(c, src, v, def)
-      if def.boss then return scale(v, P.tyrannical.bossHp) end
-      if def.elite then return scale(v, P.tyrannical.eliteHp) end
-      return v
-    end,
-    enemyDamage = function(c, src, v, enemy)
-      local def = ns.Enemies[enemy.id]
-      if def.boss then return scale(v, P.tyrannical.bossDamage) end
-      if def.elite then return scale(v, P.tyrannical.eliteDamage) end
-      return v
-    end,
-  },
-}
-
-A.bolstering = {
-  name = "Bolstering", level = 3,
-  text = ("When an enemy dies, the others gain %d Strength (except bosses)."):format(P.bolstering.force),
-  hooks = {
-    onEnemyDeath = function(c, src, dead)
-      for i = 1, #c.enemies do
-        local o = c.enemies[i]
-        if o ~= dead and not o.dead and not o.boss then
-          ns.Combat.applyStatus(c, o, "force", P.bolstering.force)
-        end
-      end
-    end,
-  },
-}
-
-ns.Statuses.necrotic = { name = "Necrotic", affix = true,
-  text = ("Healing received reduced by %d%% per stack (max %d), until the end of combat.")
-    :format(pct(P.necrotic.step), P.necrotic.cap) }
-
-A.necrotic = {
-  name = "Necrotic", level = 4,
-  text = ("Each hit taken reduces healing by %d%% (up to %d%%) until the end of combat.")
-    :format(pct(P.necrotic.step), pct(P.necrotic.step * P.necrotic.cap)),
-  hooks = {
-    onPlayerHit = function(c, src, enemy, loss)
-      if (c.player.st.necrotic or 0) < P.necrotic.cap then ns.Combat.applyStatus(c, c.player, "necrotic", 1) end
-    end,
-    heal = function(c, src, v)
-      local n = c.player.st.necrotic or 0
-      if n <= 0 then return v end
-      return floor(v * max(0, 1 - P.necrotic.step * n) + 0.5)
-    end,
-  },
-}
-
-A.famine = {
-  name = "Famine", level = 5,
-  text = ("Campfires only heal %d%% of HP."):format(pct(P.famine.rest)),
-  run = {
-    restFraction = function(exp, v) return min(v, P.famine.rest) end,
-  },
-}
-
-function Meta.affixesFor(key)
-  local list = {}
-  for i = 1, min(key or 0, #Meta.AFFIX_ORDER) do list[i] = Meta.AFFIX_ORDER[i] end
-  return list
-end
-
----------------------------------------------------------------------------
 -- État du compte
 ---------------------------------------------------------------------------
 
@@ -237,7 +130,57 @@ end
 -- zones : zones gagnées par le compte (toutes classes) : elles débloquent le commun (Meta.commonTier).
 -- quests : chapitres de quête de classe acquis { [histoire] = n } (docs/quetes.md ; jamais en baisse).
 function Meta.new()
-  return { runs = 0, zones = {}, classes = {}, flags = {}, quests = {} }
+  return { runs = 0, zones = {}, classes = {}, flags = {}, quests = {}, discovered = {} }
+end
+
+-- Le compte garde les cartes qui sont entrées au deck, même après retrait.
+-- Les options offertes par une boutique ou une récompense ne comptent pas.
+function Meta.discoverDeck(meta, deck)
+  if type(deck) ~= "table" then return end
+  meta.discovered = meta.discovered or {}
+  for _, inst in ipairs(deck) do
+    local id = type(inst) == "table" and inst.id
+    local d = id and ns.Cards[id]
+    if d and not (d.variant or d.questItem or d.classSpell or d.token or d.rarity == "legendary") then
+      meta.discovered[id] = true
+    end
+  end
+end
+
+-- Les variantes ne sont pas dans le deck sauvegardé. Index construit après
+-- chargement du contenu, commun aux classes et indépendant de la sauvegarde.
+local variants
+local function variantIndex()
+  if variants then return variants end
+  variants = {}
+  for owner, d in pairs(ns.Cards) do
+    local function add(map)
+      if not map then return end
+      for base, alt in pairs(map) do
+        variants[alt] = variants[alt] or {}
+        table.insert(variants[alt], { owner, base })
+      end
+    end
+    add(d.transforms)
+    add(d.alternates)
+    add(d.faces)
+  end
+  return variants
+end
+
+function Meta.discovered(meta, id)
+  local d = ns.Cards[id]
+  if not d or not meta then return false end
+  if d.rarity == "legendary" then return ns.Quest.legendaryUnlocked(meta, id) end
+  if d.variant then
+    for _, pair in ipairs(variantIndex()[id] or {}) do
+      if Meta.discovered(meta, pair[1]) and Meta.discovered(meta, pair[2]) then return true end
+    end
+    return false
+  end
+  if d.path == "start" or (meta.discovered and meta.discovered[id]) then return true end
+  local q = d.questUnlock
+  return q ~= nil and ((meta.quests or {})[q[1]] or 0) >= q[2]
 end
 
 function Meta.hasFlag(meta, name)
@@ -344,6 +287,48 @@ function Meta.bestKey(meta, class, zone)
   return cs and tonumber(cs.bestKey) or -1
 end
 
+-- L'accès est commun à toutes les classes, même sans équiper de légendaire.
+function Meta.heroicOpen(meta)
+  for id, story in pairs(ns.Quests) do
+    if story.legendary and ns.Quest.finished(meta.quests, id) then return true end
+  end
+  return false
+end
+
+local difficulties = { normal = "Normal", heroic = "Heroic", mythic = "Mythic" }
+function Meta.modeName(mode) return difficulties[mode] end
+function Meta.isHeroic(mode) return mode == "heroic" or mode == "mythic" end
+
+-- Une campagne héroïque terminée par n’importe quelle classe. Le compteur
+-- existe déjà en v11. Les victoires partielles de zone ne suffisent pas.
+function Meta.mythicOpen(meta)
+  for _, cs in pairs(meta.classes) do
+    if type(cs) == "table" and (cs.heroicWins or 0) > 0 then return true end
+  end
+  return false
+end
+
+function Meta.modeLocked(meta, mode)
+  if not difficulties[mode] then return "mode" end
+  if mode == "heroic" and not Meta.heroicOpen(meta) then return "heroic locked" end
+  if mode == "mythic" and not Meta.mythicOpen(meta) then return "mythic locked" end
+end
+
+-- Les trois anciens seuils restent des identifiants de contenu pour les données et le rejeu.
+-- Les récompenses historiques comptent avant les nouvelles victoires, sans modifier bestKey.
+function Meta.relicRank(zs)
+  if not zs then return 0 end
+  local rank = 0
+  for i, level in ipairs(Meta.KEY_RELIC_LEVELS) do
+    if (zs.bestKey or -1) >= level then rank = i end
+  end
+  return min(#Meta.KEY_RELIC_LEVELS, rank + (zs.heroicWins or 0) + (zs.mythicWins or 0))
+end
+
+local function relicLevel(zs)
+  return Meta.KEY_RELIC_LEVELS[Meta.relicRank(zs)] or (zs.bestKey or 0)
+end
+
 -- Déblocages d'une classe : { level = palier de contenu 1..7 (Meta.contentTier du niveau de classe), common =
 --   palier commun 0..7, won = { [zone] = meilleure clé gagnée } (zones gagnées par la classe : cartes de zone,
 --   bibelots de clé), talents = { [nœud] = rang } (copie de l'arbre de la classe, cs.talents), spec = voie du
@@ -352,7 +337,7 @@ function Meta.unlocks(meta, class)
   local won = {}
   local cs = meta.classes[class]
   for zone, zs in pairs(cs and type(cs.zones) == "table" and cs.zones or {}) do
-    if type(zs) == "table" and zs.won then won[zone] = zs.bestKey or 0 end
+    if type(zs) == "table" and zs.won then won[zone] = max(zs.bestKey or 0, relicLevel(zs)) end
   end
   local talents = {}
   for id, r in pairs(cs and type(cs.talents) == "table" and cs.talents or {}) do
@@ -524,8 +509,8 @@ function Meta.xpFor(exp, partial)
   return floor(v * (1 + P.key * (exp.key or 0)) + 0.5)
 end
 
--- Crée une expédition pour ce compte : toujours à Westfall (première zone), clé ouverte pour la classe.
--- opts : seed, class, key ; renvoie exp ou nil, raison.
+-- Crée une expédition pour ce compte : toujours à Westfall (première zone).
+-- opts : seed, class, mode, path. Les anciennes clés restent lisibles par Expedition.new.
 -- Options de Expedition.new pour ce compte (Meta.newExpedition ; Save.start les garde pour le rejeu,
 -- Core/Record.lua), ou nil, raison.
 -- opts.path : id de la légendaire de la classe choisie au départ (docs/quetes.md ; nil ou "none" : aucune) ;
@@ -533,9 +518,11 @@ end
 function Meta.expeditionOpts(meta, opts)
   local class = opts.class or "priest"
   local zone = ns.Zone.FIRST
-  local key = opts.key or 0
+  local mode = opts.mode or "normal"
   if not ns.Zone.playable(zone) then return nil, "zone coming later" end
-  if key < 0 or key > Meta.keyMax(meta, class) then return nil, "key locked" end
+  if (opts.key or 0) ~= 0 then return nil, "key retired" end
+  local why = Meta.modeLocked(meta, mode)
+  if why then return nil, why end
   local path = opts.path
   if path == "none" then path = nil end
   if path ~= nil then
@@ -544,7 +531,7 @@ function Meta.expeditionOpts(meta, opts)
       return nil, "path locked"
     end
   end
-  return { seed = opts.seed, class = class, zone = zone, key = key,
+  return { seed = opts.seed, class = class, zone = zone, key = 0, mode = mode,
     unlocks = Meta.unlocks(meta, class), flags = meta.flags, stats = opts.stats, quiet = opts.quiet, path = path }
 end
 
@@ -557,19 +544,24 @@ end
 -- Boss d'une zone battu par une classe à cette clé : boss de la zone battu par la classe (carte épique de la
 -- classe liée à la zone), meilleure clé de la zone (bibelots de clé +1, +3, +5), boss battu par le compte
 -- (commun de la zone). Renvoie { zone, zoneWon, keyRelics = {ids}, accountZone } (données simples).
-function Meta.recordBoss(meta, class, zone, key)
+function Meta.recordBoss(meta, class, zone, key, mode)
   if type(meta.zones) ~= "table" then meta.zones = {} end
   local zs = Meta.zoneState(meta, class, zone)
   local part = { zone = zone, keyRelics = {} }
   key = key or 0
   local oldBest = zs.bestKey or -1
+  local previous = Meta.relicRank(zs)
   if not zs.won then
     zs.won = true
     part.zoneWon = true
   end
   if key > oldBest then zs.bestKey = key end
+  if mode == "heroic" then zs.heroicWins = (zs.heroicWins or 0) + 1 end
+  if mode == "mythic" then zs.mythicWins = (zs.mythicWins or 0) + 1 end
+  local before = Meta.KEY_RELIC_LEVELS[previous] or 0
+  local after = relicLevel(zs)
   for _, e in ipairs(Meta.keyRelics(class, zone)) do
-    if e.level > oldBest and e.level <= zs.bestKey then part.keyRelics[#part.keyRelics + 1] = e.id end
+    if e.level > before and e.level <= after then part.keyRelics[#part.keyRelics + 1] = e.id end
   end
   if not meta.zones[zone] then
     meta.zones[zone] = true
@@ -610,6 +602,7 @@ end
 -- nouvellement reportées.
 function Meta.bank(meta, exp)
   if type(exp) ~= "table" or not exp.class then return {} end
+  Meta.discoverDeck(meta, exp.deck)
   local cs = Meta.classState(meta, exp.class)
   local o = ns.Zone.order(exp.zone)
   if o and o > (tonumber(cs.farthest) or 0) then cs.farthest = o end
@@ -620,7 +613,9 @@ function Meta.bank(meta, exp)
   if type(q) == "table" and q.status == "done" and type(q.story) == "string" and type(q.chapter) == "number" then
     if type(meta.quests) ~= "table" then meta.quests = {} end
     if (tonumber(meta.quests[q.story]) or 0) < q.chapter then
+      local open = Meta.heroicOpen(meta)
       meta.quests[q.story] = q.chapter
+      if not open and Meta.heroicOpen(meta) then b.heroicUnlocked = true end
       b.quest = { story = q.story, chapter = q.chapter }
     end
   end
@@ -630,7 +625,7 @@ function Meta.bank(meta, exp)
   if b.levelBefore == nil then b.levelBefore = Meta.classLevel(cs.xp) end
   while b.n < #beaten do
     b.n = b.n + 1
-    local part = Meta.recordBoss(meta, exp.class, beaten[b.n], exp.key)
+    local part = Meta.recordBoss(meta, exp.class, beaten[b.n], exp.key, exp.mode)
     b.zones[#b.zones + 1] = part
     new[#new + 1] = part
   end
@@ -651,7 +646,7 @@ end
 --   zones = { { zone, zoneWon (premier boss de la zone battu par la classe), zoneCards = {ids} (épiques
 --     débloquées), keyRelics = {ids}, accountZone, common = Meta.commonContent(ordre) (si accountZone) } }
 --     (un par boss battu, dans l'ordre), zoneCards et keyRelics (toutes zones, à plat),
---   keyUnlocked (clé ouverte par une victoire complète, ou nil), flags (drapeaux nouvellement posés, triés) }
+--   heroicUnlocked (première légendaire du compte), flags (drapeaux nouvellement posés, triés) }
 function Meta.record(meta, exp)
   Meta.bank(meta, exp)
   local cs = Meta.classState(meta, exp.class)
@@ -680,12 +675,14 @@ function Meta.record(meta, exp)
     cs.wins = (cs.wins or 0) + 1
     local key = exp.key or 0
     if key > (tonumber(cs.bestKey) or -1) then cs.bestKey = key end
-    local open = min(key + 1, Meta.MAX_KEY)
-    if open > (tonumber(cs.keyMax) or 0) then
-      cs.keyMax = open
-      summary.keyUnlocked = open
+    if exp.mode == "heroic" then
+      if not Meta.mythicOpen(meta) then summary.mythicUnlocked = true end
+      cs.heroicWins = (cs.heroicWins or 0) + 1
+    elseif exp.mode == "mythic" then
+      cs.mythicWins = (cs.mythicWins or 0) + 1
     end
   end
+  summary.mode, summary.heroicUnlocked = exp.mode, b.heroicUnlocked
   summary.levelAfter = Meta.classLevel(cs.xp)
   -- un point de talent par niveau gagné ; le contenu suit les paliers (Meta.contentTier)
   summary.pointsGained = summary.levelAfter - before

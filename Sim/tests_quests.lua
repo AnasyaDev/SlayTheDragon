@@ -60,10 +60,10 @@ local function meet(exp)
 end
 
 -- Combat de l'expédition contre le mannequin, à la main : renvoie le combat.
-local function fight(exp, group)
+local function fight(exp, group, kind)
   exp.phase = "map"
   exp.node = exp.node or exp.map.start[1]
-  X.startFight(exp, "combat", "quest", X.rollReward(exp, "combat"), { group = group or { "q_dummy" } })
+  X.startFight(exp, kind or "combat", "quest", X.rollReward(exp, kind or "combat"), { group = group or { "q_dummy" } })
   eq(exp.phase, "combat")
   return exp.combat
 end
@@ -152,19 +152,19 @@ end)
 test("quête offerte : voie des talents si son histoire existe, sinon la première non finie ; une seule", function()
   local id, n = Q.pick("warlock", {}, "affliction")
   eq(id, STORY); eq(n, 1)
-  id, n = Q.pick("warlock", {}, "demonology") -- pas d'histoire Demonology : l'autre arbre
-  eq(id, STORY); eq(n, 1)
+  id, n = Q.pick("warlock", {}, "demonology")
+  eq(id, "warlock_demonology"); eq(n, 1)
   id, n = Q.pick("warlock", { [STORY] = 2 }, nil)
   eq(id, STORY); eq(n, 3)
   id, n = Q.pick("warlock", { [STORY] = 3 }, "affliction")
-  eq(id, nil); eq(n, nil)
-  eq((Q.pick("priest", {}, nil)), nil, "classe sans histoire")
+  eq(id, "warlock_demonology"); eq(n, 1)
+  eq((Q.pick("priest", {}, nil)), "priest_shadow")
   local exp = newExp()
   eq(exp.quest.story, STORY); eq(exp.quest.chapter, 1); eq(exp.quest.status, "pending"); eq(exp.quest.zone, "westfall")
   eq(newExp({ quests = { [STORY] = 1 } }).quest.chapter, 2)
-  eq(newExp({ quests = { [STORY] = 3 } }).quest, nil, "histoire finie : plus de quête")
+  eq(newExp({ quests = { [STORY] = 3, warlock_demonology = 3, warlock_destruction = 3 } }).quest, nil, "histoires finies")
   eq(newExp({ quest = false }).quest, nil, "quest = false")
-  eq(newExp({ class = "priest" }).quest, nil, "Prêtre : aucune quête")
+  eq(newExp({ class = "priest" }).quest.story, "priest_shadow")
 end)
 
 test("case de quête : Westfall, étapes 2 à 6, atteignable sans élite, évitable ; le reste de la carte inchangé", function()
@@ -192,8 +192,8 @@ test("case de quête : Westfall, étapes 2 à 6, atteignable sans élite, évita
   eq(e2.quest.node, nil)
   X.enterZone(e2, "duskwood")
   assert(e2.quest.node and e2.map.nodes[e2.quest.node].kind == "quest", "case posée à Duskwood")
-  -- Prêtre : carte identique à avant (aucun champ de quête)
-  local p = newExp({ class = "priest", seed = 9 })
+  -- Prêtre après son histoire : carte sans case de quête
+  local p = newExp({ class = "priest", seed = 9, quests = { priest_shadow = 3, priest_holy = 3, priest_discipline = 3 } })
   for _, n2 in ipairs(p.map.nodes) do assert(n2.kind ~= "quest") end
 end)
 
@@ -273,8 +273,12 @@ test("chapitre 1 : victoire avec une Attack jouée = rien ; sans Attack = Summon
   win(exp)
   eq(exp.quest.status, "active", "une Attack jouée : pas résolu")
   X.act(exp, { "leave" })
-  -- deuxième combat, Corruption seulement (Skill) : résolu
   c = fight(exp)
+  win(exp)
+  eq(exp.quest.status, "active", "un combat ordinaire ne suffit pas")
+  X.act(exp, { "leave" })
+  -- Élite, Corruption seulement (Skill).
+  c = fight(exp, nil, "elite")
   h = toHand(c, "corruption")
   c.player.mana = 9
   assert(Combat.play(c, h, 1))
@@ -473,7 +477,7 @@ test("chapitre 3 : « Draw the circle » au feu de camp (15 PV, Doomguard élite
   Meta.bank(meta, exp)
   eq(meta.quests[STORY], 3)
   local lg = Q.legendaries(meta, "warlock")
-  eq(#lg, 1); eq(lg[1].id, "everlasting_affliction"); eq(lg[1].unlocked, true)
+  eq(#lg, 3); eq(lg[3].id, "black_sun"); eq(lg[2].id, "legion_call"); eq(lg[2].unlocked, false); eq(lg[1].id, "everlasting_affliction"); eq(lg[1].unlocked, true)
   exp.result, exp.phase = "lost", "done"
   local sum = Meta.record(meta, exp)
   eq(sum.quest.unlocks.legendary, "everlasting_affliction")
@@ -524,12 +528,12 @@ test("Everlasting Affliction : règle hors des piles ; les dégâts des cartes d
   e1.block = 10
   assert(Combat.play(c, idxInHand(c, "shadow_bolt"), 1))
   eq(e1.hp, hp1, "le coup n'est pas porté")
-  eq(e1.st.pain, 6, "DoT 6 à la place")
+  eq(e1.st.pain, 2, "6 × 35 % arrondi")
   eq(e1.block, 10, "l'Absorb de l'ennemi n'arrête rien")
   -- Cast « to all » : résolue au début du tour suivant, en DoT sur tous
   assert(Combat.play(c, idxInHand(c, "rain_of_fire")))
   Combat.endTurn(c)
-  assert((e2.st.pain or 0) >= 11 - 1, "Cast résolue en DoT sur tous")
+  assert((e2.st.pain or 0) == 4, "Cast résolue en DoT sur tous")
 end)
 
 test("Everlasting Affliction : ni potions ni démons ; sans bonus de Soul Shard ; une par deck, verrouillée", function()
@@ -549,7 +553,7 @@ test("Everlasting Affliction : ni potions ni démons ; sans bonus de Soul Shard 
   local d = legCombat({ "shadow_bolt" })
   d.player.res = 5
   assert(Combat.play(d, idxInHand(d, "shadow_bolt"), 1))
-  eq(d.enemies[1].st.pain, 6, "sans bonus de Soul Shard")
+  eq(d.enemies[1].st.pain, 2, "sans bonus de Soul Shard")
   -- expédition : voie de départ, verrouillée
   local exp = newExp({ path = "everlasting_affliction", quest = false })
   local i = hasCard(exp, "everlasting_affliction")
@@ -580,7 +584,7 @@ test("voie de départ validée contre le compte (Meta.expeditionOpts, Save.start
   db.meta.quests[STORY] = 3
   exp = Save.start(db, { seed = 1, class = "warlock", key = 0, path = "everlasting_affliction" })
   assert(exp and hasCard(exp, "everlasting_affliction"))
-  eq(exp.quest, nil, "histoire finie : plus de quête")
+  eq(exp.quest.story, "warlock_demonology", "deuxième histoire")
   eq(db.records[1].start.path, "everlasting_affliction")
   db.current = nil
   local x2 = Save.start(db, { seed = 1, class = "warlock", key = 0, path = "none" })
@@ -598,7 +602,7 @@ test("migration : une méta v9 (v0.3.0) sans quêtes se charge (meta.quests vide
   local v9 = { version = 9, meta = { runs = 2, zones = {}, classes = { warlock = { xp = 10, runs = 2, wins = 0,
     zones = {}, talents = {} } }, flags = {} }, journal = {}, quarantine = {}, records = {} }
   local db, note = Save.migrate(v9)
-  eq(note, "migrated"); eq(db.version, 10)
+  eq(note, "migrated"); eq(db.version, Save.VERSION)
   eq(type(db.meta.quests), "table"); eq(next(db.meta.quests), nil)
   assert(Save.validate(db))
   db.meta.quests = { [STORY] = "2", bad = 0, [3] = 1 }
@@ -686,9 +690,11 @@ test("voie de départ : exp.legend garde l'id après les nœuds visités, la sau
   eq(entry.legend, "everlasting_affliction", "journal")
 end)
 
-test("autres classes : aucune trace des quêtes (pas de compteurs, pas de case, même expédition)", function()
+test("histoires terminées : aucune trace des quêtes (pas de compteurs, pas de case, même expédition)", function()
   for _, class in ipairs({ "priest", "rogue" }) do
-    local a = newExp({ class = class, seed = 11 })
+    local all = {}
+    for _, sid in ipairs(Q.stories(class)) do all[sid] = 3 end
+    local a = newExp({ class = class, seed = 11, quests = all })
     local b = newExp({ class = class, seed = 11, quest = false })
     eq(a.quest, nil); eq(X.wantsTally(a), false)
     for i, n in ipairs(a.map.nodes) do eq(n.kind, b.map.nodes[i].kind) end

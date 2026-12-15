@@ -53,6 +53,16 @@ local cards = {
   healing_touch         = I("SPELL_NATURE_HEALINGTOUCH"),
   gift_of_nature        = I("Spell_Nature_ProtectionformNature"),
   tranquility           = I("Spell_Nature_Tranquility"),
+  -- Le Bosquet. Les autres variantes gardent les icônes de leurs modèles.
+  druid_of_the_grove = I("Ability_Druid_TreeofLife"),
+  lifeline = I("INV_Misc_Herb_Felblossom"),
+  druid_of_the_grove_wrath = I("Spell_Nature_Thorns"),
+  druid_of_the_grove_thick_hide = I("Spell_Nature_Rejuvenation"),
+  druid_of_the_grove_wild_bond = I("Ability_Druid_MarkofUrsol"),
+  druid_of_the_grove_oak_ward = I("Spell_Nature_EnchantArmor"),
+  druid_of_the_grove_mark_of_the_wild = I("Ability_Warrior_DragonRoar"),
+  druid_of_the_grove_maul = I("Ability_Druid_Ironfur"),
+  druid_of_the_grove_ferocious_bite = I("Ability_Druid_KingoftheJungle"),
   -- cartes épiques (une par zone, § 5)
   furor                 = I("Spell_Holy_BlessingOfStamina"),
   mark_of_ursol         = I("Ability_Druid_MarkofUrsol"),
@@ -118,6 +128,50 @@ end
 -- (Druid.pulseBase), Absorb de Tree of Life (TREE_ABSORB), taxe (Druid.taxOf) ; repli sur la fiche (§ 1.3,
 -- § 1.4) si la classe ne les publie pas (classe factice du harnais).
 ---------------------------------------------------------------------------
+function Art.permanentForm()
+  local ctrl = ns.Controller
+  if not ctrl or not ctrl.exp then return end
+  local exp = ctrl.exp()
+  local id
+  if exp then id = exp.legend
+  elseif ctrl.ui and ctrl.ui.class == "druid" then id = ctrl.ui.paths and ctrl.ui.paths.druid end
+  local leg = ns.Cards[id]
+  return leg and leg.permanentForm
+end
+
+function Art.formNote(id, form)
+  local notes = ns.Druid.formNotes[form or Art.permanentForm()]
+  return notes and notes[id]
+end
+
+local lights = {
+  solar = { name = "Solar", other = "Lunar", color = hex("#ffcf58"), icon = cards.wrath },
+  lunar = { name = "Lunar", other = "Solar", color = hex("#a9cfff"), icon = cards.starfire },
+}
+function Art.formPlate(d)
+  if d.astral then
+    local school = lights[d.astral]
+    return ns.Widgets.colorize(school.name, school.color)
+  end
+  if d.target == "ally" then return "Ally" end
+  if d.resourceKey == "sap" and d.form then return d.original == "tranquility" and "Party" or "Tree" end
+  if d.form == "tree" and Art.permanentForm() then return "Heal" end
+end
+
+function Art.formHint(d)
+  if d.astral then
+    local light = lights[d.astral]
+    local c = ns.Controller.combat()
+    local n = c and c.cls.permanentForm == "moonkin" and ns.Druid.eclipseBonus(c, d) or 0
+    local line = "Play 3 " .. light.name .. " cards to trigger a " .. light.other .. " Eclipse."
+    if n > 0 then return line .. " Active bonus: +" .. n .. (d.type == "attack" and " per hit." or " Absorb.") end
+    return line
+  end
+  if d.artSource and d.form then return "Stay in " .. Art.druidForms[d.form].name .. " for the whole combat." end
+  if d.form == "tree" and Art.permanentForm() then return "Heal without changing form." end
+  return Art.formNote(d.id)
+end
+
 local function strikeBase(c)
   local D = ns.Druid
   if D and D.strikeBase and c then return D.strikeBase(c) end
@@ -160,6 +214,7 @@ function Art.druidTreeAbsorb(c) return const(c, "TREE_ABSORB", 2) end
 -- Règle du coup à tous de Moonkin dans ce combat (infobulle des marques) : plafond PULSE_MAX, bonus PULSE_BONUS.
 function Art.druidPulseRule(c)
   local line = ("1 damage to each enemy per 2 Charges, up to %d"):format(const(c, "PULSE_MAX", 3))
+  if c and c.cls and c.cls.permanentForm then line = line:gsub("Charges", "Astral Power") end
   local bonus = const(c, "PULSE_BONUS", 0)
   if bonus > 0 then line = line .. (", then %d more"):format(bonus) end
   return line .. "."
@@ -187,8 +242,9 @@ function Art.druidLines(c)
     local t, dmg = Art.druidStrike(c)
     now = num(res) .. " " .. rname .. ": Bear strikes for " .. num(strikeBase(c) + res) .. "."
     if t then
-      eot = "End of turn: Bear strikes " .. ns.Combat.enemyName(t) .. " for " .. num(dmg) .. ", then +1 "
-        .. L.resourceName(L.combatResource(c) or "wild", 1) .. "."
+      eot = "End of turn: Bear strikes " .. ns.Combat.enemyName(t) .. " for " .. num(dmg)
+        .. (c.cls.permanentForm and ", then Frenzy resets."
+          or ", then +1 " .. L.resourceName(L.combatResource(c) or "wild", 1) .. ".")
     else
       eot = "End of turn: Bear strikes."
     end
@@ -197,11 +253,13 @@ function Art.druidLines(c)
     now = num(res) .. " " .. rname .. ": Attack hits +" .. num(res) .. "."
     if n > 0 then
       eot = "End of turn: " .. num(n) .. " damage to each enemy."
+      if c.cls.permanentForm then eot = eot .. " Astral Power resets." end
     else
-      eot = "End of turn: nothing, no Charge."
+      eot = "End of turn: nothing, no " .. rname .. "."
     end
   elseif form == "tree" then
-    now = rname .. " " .. num(res) .. ": unused in Tree of Life."
+    now = c.cls.permanentForm and (num(res) .. " " .. rname .. ": spent by Surge.")
+      or (rname .. " " .. num(res) .. ": unused in Tree of Life.")
     eot = "End of turn: gain " .. num(Art.druidTreeAbsorb(c)) .. " Absorb."
   else
     now = rname .. " " .. num(res) .. ": unused until a form card is played."
@@ -210,8 +268,10 @@ function Art.druidLines(c)
   -- Cast Attack en attente : bonus des Charges seulement si le tour finit en Moonkin (§ 1.1, point 4)
   local p = c.player
   local cd = p.cast and ns.Card.def(p.cast.card)
-  if cd and cd.type == "attack" and res > 0 then
-    if form == "moonkin" then
+  if cd and cd.type == "attack" and res > 0 and not (c.cls.permanentForm and form ~= "moonkin") then
+    if c.cls.permanentForm == "moonkin" then
+      cast = cd.name .. " uses next turn's Astral Power."
+    elseif form == "moonkin" then
       cast = cd.name .. " resolves next turn with +" .. num(res) .. "."
     else
       cast = cd.name .. " resolves without the Charges: end the turn in Moonkin for +" .. num(res) .. "."
@@ -229,6 +289,10 @@ function Art.druidEpicLine(c, want)
   if D and D.epic then id, up = D.epic(c, want) end
   local E = ns.DruidEpic
   if not id or not E or c.result then return nil end
+  if c.cls.permanentForm then
+    local note = Art.formNote(id, c.cls.permanentForm)
+    if note then return note end
+  end
   local k = ns.Card.level(up) + 1
   local res = c.player.res or 0
   local form = c.cls and c.cls.form
@@ -313,6 +377,7 @@ function V.badgeTooltip(tt, c)
   local rd = ns.Classes.druid and ns.Classes.druid.resource
   local cap = ns.Combat.resCap(c) or (rd and rd.cap)
   if cap then tt:AddLine(("%d / %d"):format(c.player.res or 0, cap), 0.8, 0.8, 0.8) end
+  if c.cls.permanentForm then tt:AddLine("Permanent form. Healing cards keep this form.", 1, 0.82, 0, true) end
   local tl = Art.druidTaxLine(c)
   if tl then tt:AddLine(tl, 1, 0.5, 0.25, true) end
 end
@@ -320,6 +385,7 @@ end
 -- Levier A (taxe des changements de forme) : compteur du tour (changements comptés : Cat <-> Bear exclu) et
 -- malus à venir ; nil si le levier est inactif. Chiffres du combat (talents : TAX_FREE, TAX, TAX_MAX).
 function Art.druidTaxLine(c)
+  if c.cls and c.cls.permanentForm then return nil end
   local D = ns.Druid
   if not D then return nil end
   local tax = const(c, "TAX", D.TAX or 0)
@@ -343,6 +409,25 @@ end
 -- Jeton Clearcasting (état à drapeau, sans nombre) : aura jaune de Cat tant qu'il attend son Attack.
 local CC_GLOW
 function V.tokens(c, list)
+  if c.cls.permanentForm == "bear" and c.cls.legendRound == c.round then
+    for _, token in ipairs(list) do
+      if token.key == "status:regen" then
+        token.rim = Art.rim.debuff
+        token.info = { title = "Regen " .. token.n .. " · Pulverize",
+          text = "No Regen healing next turn. Regen still drops by 1. Direct heals still work." }
+      end
+    end
+  end
+  if c.cls.permanentForm == "moonkin" then
+    for _, key in ipairs({ "solar", "lunar" }) do
+      local light = lights[key]
+      local n = ns.Druid.eclipseBonus(c, { astral = key })
+      local label = n > 0 and ("Eclipse active. +" .. n .. " per hit or +" .. n .. " Absorb. ") or ""
+      list[#list + 1] = { key = "eclipse:" .. key, icon = light.icon, n = c.cls[key] .. "/3",
+        rim = light.color, glow = n > 0 and light.color or nil,
+        info = { title = light.name, text = label .. "Play 3 " .. light.name .. " cards to empower " .. light.other .. " cards." } }
+    end
+  end
   ns.Widgets.noteEpics(c, list, Art.druidEpicLine) -- épiques en jeu : ce qu'elles font maintenant
   if (c.player.st.clearcasting or 0) == 0 then return end
   CC_GLOW = CC_GLOW or { Art.druidForms.cat.color[1], Art.druidForms.cat.color[2], Art.druidForms.cat.color[3], 0.8 }

@@ -53,7 +53,7 @@ return function(T)
         for _, spec in ipairs(group) do assert(E[Combat.specId(spec)], pool .. " : " .. tostring(Combat.specId(spec))) end
       end
     end
-    eq(#pools.easy, 4); eq(#pools.normal, 7); eq(#pools.elite, 3); eq(#pools.boss, 1)
+    eq(#pools.easy, 4); eq(#pools.normal, 7); eq(#pools.elite, 3); eq(#pools.boss, 2)
     local phased = 0
     local ids = { rookery_whelpling = true, bone_construct = true }
     for _, list in pairs(pools) do
@@ -739,7 +739,7 @@ return function(T)
         end
       end
     end
-    eq(n, 8 + 5, "8 rencontres et 5 étapes du Grim Guzzler")
+    eq(n, 8 + 5 + 6 + 1 + 1, "8 rencontres, 5 étapes du Grim Guzzler, 6 arrivées, la forge secrète et le phénomène")
   end)
 
   ---------------------------------------------------------------------------

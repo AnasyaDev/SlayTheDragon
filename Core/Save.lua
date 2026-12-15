@@ -26,7 +26,10 @@ ns.Save = Save
 -- des parties ») ; une expédition en cours d'avant la v9 n'a pas d'enregistrement (rien n'est reconstitué).
 -- 10 : quêtes de classe (meta.quests = { [histoire] = chapitres acquis }, vide au départ ; docs/quetes.md) ; une
 -- expédition en cours d'avant la v10 n'a pas de quête (exp.quest absent) et ne change pas de version.
-Save.VERSION = 10
+-- 11 : mode héroïque. Les anciennes parties restent sans mode et terminent leur clé.
+-- Une version antérieure de l'addon ne doit pas sauvegarder les nouvelles règles.
+-- 12 : mode mythique, boss alternatifs et rencontres liées.
+Save.VERSION = 12
 
 function Save.new()
   return { version = Save.VERSION, meta = ns.Meta.new(), current = nil, journal = {}, quarantine = {}, records = {} }
@@ -55,6 +58,8 @@ function Save.normalize(db)
       cs.xp = tonumber(cs.xp) or 0
       cs.runs = tonumber(cs.runs) or 0
       cs.wins = tonumber(cs.wins) or 0
+      if cs.heroicWins then cs.heroicWins = math.max(0, math.floor(tonumber(cs.heroicWins) or 0)) end
+      if cs.mythicWins then cs.mythicWins = math.max(0, math.floor(tonumber(cs.mythicWins) or 0)) end
       -- clé et zone atteinte par classe (v6) ; avant la v6, cs.keyMax / cs.bestKey n'existaient plus (v5)
       -- ou étaient ceux de Westfall (v1 à v4, déplacés par la migration 4 -> 5)
       if (tonumber(db.version) or 0) >= 6 then
@@ -76,6 +81,8 @@ function Save.normalize(db)
           cs.zones[zone] = nil
         else
           zs.won = zs.won == true
+          if zs.heroicWins then zs.heroicWins = math.max(0, math.floor(tonumber(zs.heroicWins) or 0)) end
+          if zs.mythicWins then zs.mythicWins = math.max(0, math.floor(tonumber(zs.mythicWins) or 0)) end
           zs.keyMax = tonumber(zs.keyMax) or 0
           zs.bestKey = tonumber(zs.bestKey) or -1
         end
@@ -83,6 +90,17 @@ function Save.normalize(db)
     end
   end
   -- Quêtes de classe (v10) : chapitres acquis, entiers positifs par histoire (clé chaîne) ; jamais retirés.
+  if type(db.journal) ~= "table" then db.journal = {} end
+  if type(m.discovered) ~= "table" then
+    m.discovered = {}
+    -- Rattrapage des anciennes parties à partir des decks de fin de parcours.
+    for _, entry in ipairs(db.journal or {}) do
+      if type(entry) == "table" then ns.Meta.discoverDeck(m, entry.deck) end
+    end
+  end
+  for id, seen in pairs(m.discovered) do
+    if type(id) ~= "string" or seen ~= true then m.discovered[id] = nil end
+  end
   if type(m.quests) ~= "table" then m.quests = {} end
   for id, n in pairs(m.quests) do
     n = tonumber(n)
@@ -93,7 +111,6 @@ function Save.normalize(db)
   for k, v in pairs(m.flags) do
     if v ~= true then m.flags[k] = v and true or nil end
   end
-  if type(db.journal) ~= "table" then db.journal = {} end
   if type(db.quarantine) ~= "table" then db.quarantine = {} end
   -- enregistrements (v9) : entrées illisibles retirées, borne Record.MAX
   ns.Record.normalize(db)
@@ -224,6 +241,8 @@ Save.MIGRATIONS[8] = Save.normalize
 
 -- 9 -> 10 : quêtes de classe (meta.quests, vide au départ ; normalize le crée). La v0.3.0 publiée est en v9.
 Save.MIGRATIONS[9] = Save.normalize
+Save.MIGRATIONS[10] = Save.normalize
+Save.MIGRATIONS[11] = Save.normalize
 
 -- Migrations de l'état d'une expédition en cours : EXP_MIGRATIONS[v](exp, db) de v à v + 1.
 Save.EXP_MIGRATIONS = {}
@@ -374,6 +393,12 @@ function Save.migrate(db)
         quarantine(db, exp, why)
         note = "expedition quarantined: " .. why
       else
+        -- Les nouveaux crochets héroïques doivent aussi répondre en cas de
+        -- reprise. Garder les crochets gagnés par création de cartes en combat.
+        local c = exp.combat
+        if c and c.zs and c.zs.heroic and type(c.hk) == "table" then
+          for name in pairs(ns.ZoneRules.heroic.hooks) do c.hk[name] = true end
+        end
         Save.settle(db)
       end
     end
@@ -420,6 +445,9 @@ end
 function Save.validateExpedition(exp)
   if type(exp) ~= "table" then return false, "no expedition" end
   if exp.version ~= ns.Expedition.VERSION then return false, "expedition version " .. tostring(exp.version) end
+  if exp.mode ~= nil and ((exp.key or 0) ~= 0 or not ns.Meta.modeName(exp.mode)) then
+    return false, "invalid mode"
+  end
   if not ns.Expedition.PHASES[exp.phase] then return false, "phase " .. tostring(exp.phase) end
   if type(exp.deck) ~= "table" or type(exp.map) ~= "table" or type(exp.rng) ~= "table" then
     return false, "missing fields"
@@ -496,14 +524,14 @@ end
 -- Cycle de vie d'une expédition
 ---------------------------------------------------------------------------
 
--- Démarre une expédition à Westfall (opts : seed, class, key, path = légendaire de départ) et ouvre son enregistrement (Core/Record.lua ;
+-- Démarre une expédition à Westfall (opts : seed, class, mode, path = légendaire de départ) et ouvre son enregistrement (Core/Record.lua ;
 -- info = { date, addon } fournis par l'interface). Renvoie exp ou nil, raison.
 function Save.start(db, opts, info)
   if db.current then return nil, "running" end
   local xopts, why = ns.Meta.expeditionOpts(db.meta, opts)
   if not xopts then return nil, why end
   -- options gardées avant Expedition.new (copie : meta.flags est la table vivante du compte)
-  local kept = { seed = xopts.seed, class = xopts.class, zone = xopts.zone, key = xopts.key,
+  local kept = { seed = xopts.seed, class = xopts.class, zone = xopts.zone, key = xopts.key, mode = xopts.mode,
     unlocks = U.copy(xopts.unlocks), flags = U.copy(xopts.flags), path = xopts.path }
   local exp = ns.Expedition.new(xopts)
   db.current = exp
@@ -513,7 +541,11 @@ end
 
 -- Action sur l'expédition en cours (Expedition.act), enregistrée pour le rejeu. Renvoie ok, raison.
 function Save.act(db, a)
-  return ns.Record.act(db, a)
+  local exp = db.current
+  local combat = exp and exp.combat
+  local ok, why = ns.Record.act(db, a)
+  if ok and (not combat or combat ~= exp.combat) then ns.Meta.discoverDeck(db.meta, exp.deck) end
+  return ok, why
 end
 
 -- Talents (docs/talents.md) : apprendre un rang (choice : voie du nœud Specialization) ou rembourser tout
