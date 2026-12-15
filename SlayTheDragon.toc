@@ -64,6 +64,7 @@ Data\Zones\Steppes.lua
 Core\ZoneRules\steppes.lua
 Data\Zones\Blackrock.lua
 Core\ZoneRules\blackrock.lua
+Data\Quests.lua
 UI\SkinData.lua
 UI\WowSkin.lua
 UI\Art.lua

@@ -241,6 +241,10 @@ Warlock.DEMONS = {
   infernal = function(c, inst, d)
     Combat.strike(c, "auto", d.demonN, "all", "demon_attack", nil, HIT)
   end,
+  -- Summon Doomguard (épique temporaire de la quête Affliction, docs/quetes.md) : comme l'Infernal
+  doomguard = function(c, inst, d)
+    Combat.strike(c, "auto", d.demonN, "all", "demon_attack", nil, HIT)
+  end,
 }
 
 -- Action du démon inst (fin de tour, « The demon acts now. ») ; faux si rien n'a agi.

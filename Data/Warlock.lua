@@ -401,6 +401,89 @@ demon("summon_infernal", {
   up3 = { innate = true, text = "Demon.\nEnd of turn: deal 8 to all.\nInnate." },
 })
 
+-- Quête de classe Affliction (histoire warlock_affliction, Data/Quests.lua ; docs/quetes.md) ------------------
+
+-- Objets de quête : injouables, portés dans le deck (questItem : ni retirés, ni copiés, ni proposés ; pas des
+-- Curses). Le texte dit comment résoudre le chapitre.
+local function questItem(id, t)
+  t.type, t.rarity, t.cost, t.unplayable, t.questItem, t.noReward, t.noUpgrade = "skill", "basic", 0, true, true, true, true
+  t.effects = {}
+  card(id, t)
+end
+
+-- Chapitre 1 (Westfall) : gagner un combat sans jouer d'Attack, le grimoire dans le deck : il devient Summon Doomguard.
+questItem("sealed_grimoire", {
+  name = "Sealed Grimoire", school = "shadow", path = "affliction",
+  text = "Quest.\nIt opens for a warlock who wins without striking.",
+})
+
+-- Chapitre 3 (Swamp of Sorrows) : réponse « Draw the circle » au feu de camp (15 PV, combat contre un Doomguard).
+questItem("ritual_candles", {
+  name = "Ritual Candles", school = "shadow", path = "affliction",
+  text = "Quest.\nThe circle is drawn where a fire already burns, and paid in blood.",
+})
+
+-- Summon Doomguard : épique temporaire (temporary = true : piochée et jouée comme une carte, elle quitte le deck à
+-- la fin du combat où elle a été jouée ; Expedition.dropUsedTemporary). Gain du chapitre 1, puis proposable comme
+-- les épiques du Warlock (chute d'élite, marchand) une fois le chapitre acquis par le compte (questUnlock).
+demon("summon_doomguard", {
+  name = "Summon Doomguard", cost = 2, school = "shadow", rarity = "epic", temporary = true, path = "affliction",
+  noUpgrade = true,
+  questUnlock = { "warlock_affliction", 1 }, demonAct = "doomguard", demonN = 15,
+  text = "Demon.\nEnd of turn: deal 15 to all.\nSingle use.",
+})
+
+-- Major Soulstone : gain du chapitre 2 (Duskwood), proposable ensuite comme une carte du Warlock. Last Breath : PV
+-- remis à pct des PV max (au moins 1), +mana au début du tour suivant (une fois par combat, toutes copies).
+local function majorSoulstoneHooks(pct, mana)
+  return {
+    preventDeath = function(c)
+      if not Combat.lastBreath(c, "major_soulstone") then return false end
+      local p = c.player
+      p.hp = math.max(1, math.floor(p.maxHp * pct))
+      p.flags.soulstoneMana = (p.flags.soulstoneMana or 0) + mana
+      return true
+    end,
+    onTurnStart = function(c)
+      local p = c.player
+      local n = p.flags.soulstoneMana
+      if not n then return end
+      p.flags.soulstoneMana = nil
+      p.mana = p.mana + n
+      Combat.log(c, { t = "mana", n = n, total = p.mana })
+    end,
+  }
+end
+
+card("major_soulstone", {
+  level = 1, name = "Major Soulstone", cost = 1, type = "power", school = "shadow", rarity = "rare",
+  path = "affliction", power = true, effects = {}, questUnlock = { "warlock_affliction", 2 },
+  hooks = majorSoulstoneHooks(0.3, 2),
+  text = "Power.\nLast Breath: return to 30% of max HP, +2 mana next turn.",
+  up = { cost = 0, text = "Power.\nLast Breath: return to 30% of max HP, +2 mana next turn." },
+  up2 = { hooks = majorSoulstoneHooks(0.4, 2), text = "Power.\nLast Breath: return to 40% of max HP, +2 mana next turn." },
+  up3 = { innate = true, text = "Power.\nLast Breath: return to 40% of max HP, +2 mana next turn.\nInnate." },
+})
+
+-- Everlasting Affliction : légendaire de l'histoire (fin du chapitre 3). Tout coup de l'effet « damage » d'une carte
+-- jouée (Attack, Cast résolue, « to all ») sur un ennemi est posé en DoT du même montant à la place (crochet
+-- convertHit : le coup n'est pas porté) ; ni les démons, ni les potions, ni le sort de classe. DoT posé par
+-- applyStatus : sans le bonus de Soul Shard (réservé à « Apply DoT N ») ni la Specialization. Cas tranchés :
+-- docs/quetes.md, « Everlasting Affliction ».
+card("everlasting_affliction", {
+  name = "Everlasting Affliction", cost = 0, type = "power", school = "shadow", rarity = "legendary",
+  path = "affliction", noReward = true, noUpgrade = true, effects = {},
+  deckHooks = {
+    convertHit = function(c, src, v, t, ctx)
+      if not v or v <= 0 or not t or t.side ~= "enemy" or not ctx or ctx.potion or not ctx.def then return v end
+      Combat.applyStatus(c, t, "pain", v)
+      if c.stats then Combat.zstat(c, "everlastingDot", v) end
+      return false
+    end,
+  },
+  text = "Legendary.\nCard damage is applied as DoT instead.",
+})
+
 -- Bibelots du Warlock (class = "warlock" : tirés seulement pour lui) ---------------------------------------
 -- level = niveau de classe qui les débloque.
 
@@ -485,6 +568,14 @@ relic("felheart_horns", {
   },
 })
 
+-- Hollow Soulstone : objet de quête du chapitre 2 (Duskwood ; questItem, jamais tiré). Aucun effet en combat :
+-- l'expédition compte les ennemis tués par un tic de DoT (c.tally.dotKills) ; états de la pierre (vide, à moitié
+-- pleine, pleine) : ns.Quest.view(exp).stage (0, 1, 2).
+relic("hollow_soulstone", {
+  name = "Hollow Soulstone", rarity = "common", noPool = true, questItem = true,
+  text = "It fills when enemies die slowly.",
+})
+
 -- Classe ------------------------------------------------------------------------------------------------
 
 ns.Classes.warlock = {
@@ -513,6 +604,8 @@ ns.Classes.warlock = {
       eradication = 5.5, chaos_bolt = 5.5, life_tap = 5.5, summon_imp = 5, summon_infernal = 5, hand_of_guldan = 5,
       soul_swap = 5, soul_rot = 4.5, summon_darkglare = 4.5, rain_of_fire = 4, agony = 3.5, summon_felguard = 3.5,
       soul_fire = 3.5, soul_link = 3,
+      -- quête de classe (proposée une fois le chapitre 2 acquis) : à mesurer
+      major_soulstone = 7,
     },
     upgrade = { corruption = 3, shadow_bolt = 2.5, demon_skin = 2, malefic_grasp = 1.5 },
     remove = { demon_skin = 1, shadow_bolt = 1.5 },
@@ -569,6 +662,8 @@ do
   local EPIC_BOT = {
     soul_leech = 10, pandemic = 10, demonic_empowerment = 10, fire_and_brimstone = 10, dark_harvest = 10,
     master_demonologist = 10, dark_soul = 10,
+    -- épique temporaire (quête de classe) : un combat gagné, puis elle part
+    summon_doomguard = 8,
   }
   local function lift(bonus)
     return function(exp, id)

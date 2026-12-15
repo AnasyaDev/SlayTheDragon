@@ -85,7 +85,8 @@ test("toutes les cartes ont nom, coût, effets, texte et amélioration", functio
     -- carte épique : règle en jeu dès le début du combat, sans coût (docs/zones/cartes-de-zone.md)
     assert(d.name and (d.cost or d.rarity == "epic") and d.effects and d.text and d.type and d.rarity, id)
     -- sort de classe (classSpell : Siphon Life du Warlock) : jamais amélioré, sa fiche de base à tout palier
-    if d.classSpell then
+    -- (noUpgrade : objet de quête, légendaire, épique temporaire, docs/quetes.md : jamais améliorés non plus)
+    if d.classSpell or d.noUpgrade then
       assert(not d.up and Card.defById(id, true).name == d.name, id .. " : sort de classe sans palier")
     else
       assert(d.up and d.up.text, id .. " : amélioration manquante")
@@ -367,7 +368,9 @@ test("progression : répartition exacte des cartes et bibelots par niveau, pour 
       local rare7 = {}
       for id, d in pairs(ns.Cards) do
         -- cartes épiques (zone, hors de la grille des niveaux) et variantes : à part
-        if d.class == class and not d.zone and not d.variant and not d.classSpell then
+        -- (contenu des quêtes de classe : hors de la grille, docs/quetes.md)
+        if d.class == class and not d.zone and not d.variant and not d.classSpell and not d.questItem
+            and not d.questUnlock and d.rarity ~= "legendary" then
           assert(type(d.level) == "number" and d.level >= 1 and d.level <= 7, id .. " : level")
           assert(d.rep == nil, id .. " : rep retiré")
           assert(paths[d.path], id .. " : voie")
@@ -398,7 +401,7 @@ test("progression : répartition exacte des cartes et bibelots par niveau, pour 
       local rl, start = {}, cd.startRelic and ns.Relics[cd.startRelic]
       local nr = 0
       for id, r in pairs(ns.Relics) do
-        if r.class == class then
+        if r.class == class and not r.questItem then -- (objet de quête : hors de la grille, docs/quetes.md)
           nr = nr + 1
           assert(type(r.level) == "number", id .. " : level")
           assert(r.tier == nil, id .. " : tier retiré (la Ligue ne compte pas)")
