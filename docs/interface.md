@@ -556,8 +556,8 @@ posées dans `UI/Art/<classe>.lua`) ; aucun nom de classe, de PNJ ni d'objet dan
   pierre).
 - Écarts aux maquettes : path-B2 montrait deux médaillons verrouillés de plus (Demonology, Destruction) ; leurs
   légendaires n'existent pas dans les données, donc pas de médaillon (règle du joueur). La rencontre réelle a le
-  décor de sa scène (`ruins`) et les textes des données, qui expliquent la condition dans le gain de la réponse
-  (« Win a combat without playing an Attack. ») : contraire à « la quête se devine », à revoir dans `Data/Quests.lua`.
+  décor de sa scène (`ruins`) et les textes des données ; depuis le 15/12/2026, ni les gains des réponses ni Gakin
+  ne disent la condition (« Quest card: Sealed Grimoire. ») : l'indice est sur l'objet seul.
 - Non vérifiable hors jeu : lisibilité du lavande du Warlock à côté du doré des cases (mesuré : 36° de teinte loin
   du violet des épiques, encre à 25° de l'encre des histoires), l'orange de la légendaire sur les décors, le sceau
   au-dessus du modèle du PNJ, le modèle de Gakin (créature 6122 absente des caches Forever).

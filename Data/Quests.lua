@@ -32,7 +32,7 @@ Quest.define("warlock_affliction", {
     --    deck, les bougies le quittent.
     { zone = "swamp", event = "quest_ritual_candles", item = { card = "ritual_candles" },
       goal = { "campfire", fight = { "doomguard" }, kind = "elite", cost = 15, label = "Draw the circle",
-        text = "Pay 15 HP: fight a Doomguard. Replaces rest and upgrade." },
+        text = "Lose 15 HP. Fight." },
       reward = { { "removeItem" }, { "legendary", "everlasting_affliction" } } },
   },
 })
@@ -41,11 +41,11 @@ event("quest_sealed_grimoire", {
   name = "The Sealed Grimoire", tier = 0, rarity = "story", node = true,
   quest = { "warlock_affliction", 1 },
   speaker = "Gakin the Darkbinder", npc = "gakin", scene = "ruins",
-  text = "\"The Defias were hiding this grimoire. It holds the ritual to summon a Doomguard, but the seal "
-    .. "only breaks for a warlock who wins a fight without striking a single blow. Take it, or sell it back to me.\"",
+  text = "\"The Defias were hiding this grimoire in a farmhouse cellar. The seal does not break for me, and I have "
+    .. "tried every ritual I know. Take it, or sell it back to me.\"",
   choices = {
-    { label = "Take the grimoire", outcome = "Quest card: Sealed Grimoire. Win a combat without playing an Attack.",
-      result = "Gakin hands over the grimoire. \"When the seal breaks, the Doomguard will answer you once.\"",
+    { label = "Take the grimoire", outcome = "Quest card: Sealed Grimoire.",
+      result = "Gakin hands over the grimoire. \"If it opens for you, the ritual inside is yours.\"",
       effects = { { "questTake" } } },
     { label = "Sell it to Gakin", outcome = "+40g. No class quest this expedition.",
       result = "Gakin counts out the coins and puts the grimoire away.",
@@ -57,12 +57,12 @@ event("quest_hollow_soulstone", {
   name = "The Hollow Soulstone", tier = 0, rarity = "story", node = true,
   quest = { "warlock_affliction", 2 },
   speaker = "Gakin the Darkbinder", npc = "gakin", scene = "camp",
-  text = "\"This soulstone is empty. It fills with the souls of enemies killed by your afflictions. Fill it "
-    .. "before this expedition ends and I will teach you to make your own.\"",
+  text = "\"I took this soulstone from a necromancer in the Raven Hill cemetery. It is empty, and nothing I put "
+    .. "in it stays there. Take it if you want to try.\"",
   choices = {
     { label = "Take the soulstone",
-      outcome = "Relic: Hollow Soulstone. Kill 15 enemies with DoT ticks this expedition.",
-      result = "Gakin gives you the stone. \"Five souls and it will glow. Fifteen and it is full.\"",
+      outcome = "Relic: Hollow Soulstone.",
+      result = "Gakin gives you the stone. \"Tell me if it ever fills.\"",
       effects = { { "questTake" } } },
     { label = "Refuse", outcome = "No class quest this expedition.",
       result = "Gakin shrugs and puts the stone back in his robe.",
@@ -74,11 +74,11 @@ event("quest_ritual_candles", {
   name = "The Binding Circle", tier = 0, rarity = "story", node = true,
   quest = { "warlock_affliction", 3 },
   speaker = "Gakin the Darkbinder", npc = "gakin", scene = "camp",
-  text = "\"To bind a Doomguard for good, set these candles around a campfire and pay the price in blood. "
-    .. "Then defeat what answers the call.\"",
+  text = "\"These candles were left at a ritual site near the Temple of Atal'Hakkar. I do not know which ritual "
+    .. "they were made for, and I will not light them myself. Take them, or leave them with me.\"",
   choices = {
     { label = "Take the candles",
-      outcome = "Quest card: Ritual Candles. At a campfire: pay 15 HP, fight a Doomguard.",
+      outcome = "Quest card: Ritual Candles.",
       result = "Gakin hands you a bundle of black candles. \"Do not light them until you are ready.\"",
       effects = { { "questTake" } } },
     { label = "Refuse", outcome = "No class quest this expedition.",

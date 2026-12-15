@@ -87,6 +87,11 @@ pas de champ `zone` (la zone est celle du chapitre ; le compte des rencontres de
 Cartes débloquées par un chapitre : `questUnlock = { histoire, chapitre }` (`Expedition.unlocked` : chapitre acquis
 par le compte au départ, `exp.unlock.quests`) ; hors de la grille des niveaux (`Meta.classContent`).
 
+Textes : la quête se devine par le texte de l'objet seul (comme les cartes de quête de Slay the Spire 2). Le
+personnage dit d'où vient l'objet et qu'il ne sait pas s'en servir ; le gain affiché d'une réponse nomme l'objet
+(« Quest card: Sealed Grimoire. », « Relic: Hollow Soulstone. ») sans la condition ni la récompense ; une réponse de
+feu de camp affiche son coût (« Lose 15 HP. Fight. »), pas l'adversaire ni le gain.
+
 ### Conditions (`Quest.GOALS`)
 
 Les combats d'une expédition qui porte une quête active ou une épique temporaire tiennent des compteurs
@@ -156,7 +161,7 @@ liste des nœuds visités à l'ouverture de la carte) ; l'option externe reste `
 | --- | --- | --- | --- | --- |
 | 1 | Westfall | carte Sealed Grimoire (« It opens for a warlock who wins without striking. ») ; ou la vendre +40 po | un combat gagné sans Attack jouée, le grimoire au deck | il devient **Summon Doomguard** |
 | 2 | Duskwood | bibelot Hollow Soulstone (« It fills when enemies die slowly. ») ; ou refuser | 5 puis 15 ennemis tués par un tic de DoT (combats gagnés de la même expédition) : vide → à moitié pleine → pleine | **Major Soulstone** au deck, proposable ensuite |
-| 3 | Swamp of Sorrows | carte Ritual Candles (« The circle is drawn where a fire already burns, and paid in blood. ») ; ou refuser | au feu de camp, « Draw the circle » (15 PV, à la place du repos et de l'amélioration) : combat contre un Doomguard (élite), gagné | **Everlasting Affliction** au deck, débloquée ; les bougies partent |
+| 3 | Swamp of Sorrows | carte Ritual Candles (« The circle is drawn where a fire already burns, and paid in blood. ») ; ou refuser | au feu de camp, « Draw the circle » (gain affiché « Lose 15 HP. Fight. » ; à la place du repos et de l'amélioration) : combat contre un Doomguard (élite), gagné | **Everlasting Affliction** au deck, débloquée ; les bougies partent |
 
 - **Summon Doomguard** : épique temporaire, Demon (emplacement des démons), coût 2, sans amélioration ; « End of
   turn: deal 15 to all. Single use. » Gain du chapitre 1 ; ensuite proposable comme les épiques du Warlock,
