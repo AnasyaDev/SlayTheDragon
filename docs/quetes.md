@@ -137,10 +137,18 @@ légendaire).
 | `Meta.expeditionOpts(meta, class, { path })` | refus `"path locked"` |
 | plaques `legendary`, `questItem`, `temporary` (`Core/Language.lua`) | mots-clés affichés |
 
-Art minimal posé pour le harnais (`UI/Art/warlock.lua`) : icônes des cartes et du bibelot de quête, personnage
-`Art.npcs.gakin`, modèle `Art.enemies.doomguard`. Hors de ce socle (piste interface) : la case « Class Quest » sur la carte, la rencontre de Gakin (scène, portrait
-`npc = "gakin"`), le suivi de quête (objet, état de la pierre : `stage` 0 vide, 1 à moitié pleine, 2 pleine),
-le choix de la voie au départ, la légendaire en tête de combat, le bilan.
+Art (`UI/Art/warlock.lua`) : icônes des cartes et du bibelot de quête (trois états de la pierre : `stages`),
+couleur et encre de classe, personnage `Art.npcs.gakin`, modèle `Art.enemies.doomguard`. Interface (15/12/2026,
+`docs/interface.md`, « Quêtes de classe et légendaires ») : case « Class Quest » sur la carte, rencontre habillée
+(sceau, halo, encre de la classe ; objet dans la case de la réponse), carte de quête, voie de départ sur l'accueil
+(`legend:<id>`, `Controller.start(class, key, seed, path)`), carte légendaire et jeton en combat, épique temporaire,
+réponse du feu de camp, Hollow Soulstone à trois états (`stage` 0 vide, 1 à moitié pleine, 2 pleine, sans compteur
+affiché). Reste hors de cette piste : le bilan (`summary.quest`). Ajout de lecture côté interface seulement
+(`UI/Controller.lua`) : `C.legendaryOpen(class, id)`.
+
+Défaut noté (Core, non corrigé ici) : `exp.path` (légendaire de départ, `Expedition.new`) est écrasé par la liste
+des nœuds visités (`exp.path = {}` à l'ouverture de la carte) ; l'enregistrement garde la voie (`start.path`), et
+`summary.path` reçoit la liste des nœuds. Champ à renommer côté moteur.
 
 ## Warlock Affliction : « The Darkbinder's Pact » (Gakin the Darkbinder)
 

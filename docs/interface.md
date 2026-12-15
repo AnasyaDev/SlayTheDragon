@@ -507,6 +507,61 @@ disposition : du texte et des jetons de plus dans les éléments existants.
 - Non vérifiable hors jeu : la rangée des jetons avec sept épiques et plusieurs états (retour à la ligne de
   `W.tokenRow`), la lisibilité de plusieurs auras violettes côte à côte.
 
+## Quêtes de classe et légendaires (15/12/2026)
+
+Règles et API de lecture : `docs/quetes.md`. Maquettes validées par le joueur : `build/maquette-quete/` (carte-A,
+rencontre-B, carte-quete-B, path-B2, legendaire-B2b ; scènes `scene_*.lua`). Exigence répétée : un signe distinctif
+net, **aucun texte explicatif, aucun compteur ni suivi de quête** ; la quête se devine par le texte de l'objet.
+Composants génériques : la classe vient de l'étape (`step.class`, `questClass`), sa couleur et son encre de l'art
+(`Art.classes.<id>.color` / `.ink`, aides `Art.classColor`, `Art.classInk`, `Art.classTint(id, k)` ; couleurs du jeu
+posées dans `UI/Art/<classe>.lua`) ; aucun nom de classe, de PNJ ni d'objet dans `CombatView`, `Screens`, `Widgets`.
+
+- **Case de la carte** (`paintNode`, genre `quest`) : taille d'élite (54), icône de la classe, anneau `ring_small`
+  désaturé et teinté de la couleur de classe ×1,15, halo `glow_round` de la couleur de classe (0,95 accessible, 0,6
+  sinon) ; **garde sa couleur hors de portée** (icône jamais grisée, 0,9 d'alpha) ; franchie : grisée comme les
+  autres. Infobulle : le nom du genre (« Class Quest »), comme les autres cases.
+- **Rencontre** (`bubble`, `step.questClass` posé par `eventStep` si `ns.Quest.isQuestEvent`) : halo de la couleur
+  de classe autour du parchemin (`W.classGlow` : deux couches de `nine_glow`, coin 34, débord 15), sceau de classe
+  (`W.classSeal`, médaillon 46, anneau ×1,3, halo) à cheval sur le bord haut, titre à l'encre de la classe, 12 plus
+  bas (parchemin 12 plus haut). La réponse `questTake` porte l'objet dans sa case (`opt.item = { kind = "card" |
+  "relic", id }` ; `W.itemEntry("card", id)` = art de la carte, infobulle = nom et texte de la carte).
+- **Carte de quête** (`Card.isQuestItem`, `W.card`) : liseré tenu jaune `W.QUEST_COLOR` (`rimKind = "quest"`),
+  pastille « ! » à la place de la gemme (`b.questBadge` : anneau ambre, disque sombre, « ! » gras 17 ; régions du
+  visuel créées avec la carte), plaque « Quest » en jaune ; **jamais grisée** ni plaque de raison, même injouable ;
+  identique pour toutes les classes (main, panneau du deck, grilles).
+- **Voie de départ** (accueil, maquette path-B2) : options `legend:none` puis `legend:<id>` (groupe `path`, une par
+  histoire de la classe qui a une légendaire : `ns.Quest.legendaries`) ; médaillons ronds 32 au pas 44 sous le nom de
+  la classe (`UI.START.path`), sans titre ; tout le reste descend de 50 et le panneau grandit de 6 **seulement si la
+  classe a une légendaire écrite** (les autres classes : accueil inchangé). Anneau vide = aucune ; débloquée : icône
+  en couleur ; choisie : halo orange, anneau orangé ; verrouillée : son icône désaturée à 0,5, anneau gris 0,55, ni
+  clic ni surbrillance, infobulle « Locked » seule (débloquée : le nom de la légendaire). Choix gardé par classe
+  (`C.ui.paths`, session, comme la clé), revérifié par `C.legendaryOpen`, envoyé par `C.start(class, key, seed,
+  path)` → `Save.start` → `Meta.expeditionOpts`.
+- **Légendaire** (`rarity = "legendary"`) : ruban, languette et corps orange (`card_ribbon_legendary`,
+  `card_cost_legendary`, `card_body_legendary` par `Art.cardBody`), aura `W.LEGENDARY_COLOR` (#ff8000, 0,85), gemme
+  `gem_legendary`, « Legendary » (8, blanc chaud) sur la languette à la place du coût, plaque « Legendary » orange
+  clair (`W.LEGENDARY_TEXT`). Texte : règle commune (pas la limite de deux lignes des épiques, comme la maquette).
+  En combat : jeton `legendary:<id>` avant les épiques, aura orange ; panneau du deck : en tête.
+- **Épique temporaire** (`temporary`) : cadre violet, **coût affiché** (elle se joue), plaque « … · Single use »,
+  ni « Epic » sur la languette ni règle du plafond dans l'infobulle, texte à la règle commune.
+- **Feu de camp** : l'action de quête (`campActions` `quest = true` → option `questClass`) est un bouton doré
+  au-dessus de « Back on the road » avec halo de la classe et sceau (34) sur son bout gauche (cadres de l'écran,
+  jamais sous le visuel du bouton) ; libellé et infobulle = ceux des données.
+- **Bibelot à états** (entrée d'art `stages`, `W.relicStage`) : Hollow Soulstone vide = éclat d'âme grisé et
+  assombri (`grey = 0.45`), à moitié pleine = éclat en couleur, pleine = pierre d'âme (Spell_Shadow_SoulGem) ;
+  infobulle = nom et texte du bibelot, aucun chiffre.
+- Gakin : médaillon de repli = portrait d'humain (`Achievement_Character_Human_Male`), plus le grimoire.
+- Harnais : section **UQ** (`Sim/ui_quests.lua`), aperçus `build/snap/quest-*.svg` (carte, carte-loin, rencontre,
+  carte-main, carte-deck, voie-verrouillee, voie, legendaire, combat-legendaire, feu, pierre-vide, pierre-moitie,
+  pierre).
+- Écarts aux maquettes : path-B2 montrait deux médaillons verrouillés de plus (Demonology, Destruction) ; leurs
+  légendaires n'existent pas dans les données, donc pas de médaillon (règle du joueur). La rencontre réelle a le
+  décor de sa scène (`ruins`) et les textes des données, qui expliquent la condition dans le gain de la réponse
+  (« Win a combat without playing an Attack. ») : contraire à « la quête se devine », à revoir dans `Data/Quests.lua`.
+- Non vérifiable hors jeu : lisibilité du lavande du Warlock à côté du doré des cases (mesuré : 36° de teinte loin
+  du violet des épiques, encre à 25° de l'encre des histoires), l'orange de la légendaire sur les décors, le sceau
+  au-dessus du modèle du PNJ, le modèle de Gakin (créature 6122 absente des caches Forever).
+
 ## Habillage WoW (direction B, mana et parcours façon C)
 
 État au 11/11/2026, choisi par le joueur sur maquettes (`build/wowui/direction_*.jpg`, générateurs
