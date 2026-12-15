@@ -45,7 +45,8 @@ dans la main).
 - **Voie de départ** (`path`) : au départ, le joueur peut commencer avec une légendaire débloquée (ou aucune).
   `Meta.expeditionOpts(meta, class, { path = id | "none" })` valide (`nil, "path locked"` si ce n'est pas une
   légendaire de la classe débloquée par le compte) ; `Expedition.new{ path = id }` l'ajoute au deck de départ
-  (`exp.path`). `Save.start` garde `path`.
+  (`exp.legend` ; `exp.path` est la liste des nœuds visités). `Save.start` garde `path` ; bilan : `summary.legend`
+  (`Meta.record`) et `legend` dans l'entrée du journal (`Expedition.summary`).
 - Plaque « Legendary » (en-tête, `Core/Language.lua`) : « in play from the start of combat, one per deck. »
 
 ### Épiques temporaires (`temporary = true`)
@@ -109,7 +110,7 @@ légendaire).
 
 - Expédition : `exp.quest = { story, chapter, zone, status, node, met, progress, stage, fight, doneAct,
   doneFloor }` ; `status` : `"pending"` (personnage pas encore vu), `"active"` (objet pris), `"declined"`,
-  `"done"`. `exp.path` (légendaire de départ), `exp.unlock.quests` (copie de `meta.quests` au départ),
+  `"done"`. `exp.legend` (légendaire de départ), `exp.unlock.quests` (copie de `meta.quests` au départ),
   `stats.temporaryUsed`. Données simples ; `Expedition.VERSION` reste 9 (champs facultatifs).
 - Compte : `meta.quests = { [histoire] = chapitres acquis }` (jamais en baisse). `Save.VERSION = 10` : migration
   9 → 10 = `Save.normalize` (une méta v0.3.0 sans le champ reçoit `{}`), validée par `Save.validate`.
@@ -146,9 +147,8 @@ réponse du feu de camp, Hollow Soulstone à trois états (`stage` 0 vide, 1 à 
 affiché). Reste hors de cette piste : le bilan (`summary.quest`). Ajout de lecture côté interface seulement
 (`UI/Controller.lua`) : `C.legendaryOpen(class, id)`.
 
-Défaut noté (Core, non corrigé ici) : `exp.path` (légendaire de départ, `Expedition.new`) est écrasé par la liste
-des nœuds visités (`exp.path = {}` à l'ouverture de la carte) ; l'enregistrement garde la voie (`start.path`), et
-`summary.path` reçoit la liste des nœuds. Champ à renommer côté moteur.
+Corrigé le 15/12/2026 : la légendaire de départ est dans `exp.legend` (elle était dans `exp.path`, écrasé par la
+liste des nœuds visités à l'ouverture de la carte) ; l'option externe reste `path` (`opts.path`, `path=`, `start.path`).
 
 ## Warlock Affliction : « The Darkbinder's Pact » (Gakin the Darkbinder)
 

@@ -651,6 +651,41 @@ test("rejeu : expédition avec quête et voie de départ rejouée à l'identique
   assert(found >= 1, "au moins une rencontre de quête jouée")
 end)
 
+test("voie de départ : exp.legend garde l'id après les nœuds visités, la sauvegarde et le bilan de fin", function()
+  local db = Save.new()
+  db.meta.quests[STORY] = 3
+  local snap, moves = nil, 0
+  local o = { class = "warlock", seed = 6, bot = "human", key = 0, zones = 2, level = 3, quest = true, questDone = 3,
+    legendary = "everlasting_affliction" }
+  o.act = function(_, a)
+    local ok, why = Save.act(db, a)
+    if ok and a[1] == "path" then
+      moves = moves + 1
+      -- sauvegarde au milieu de la zone (3e nœud) : copie de données simples, rechargée comme les SavedVariables
+      if moves == 3 then snap = U.copy(db) end
+    end
+    return ok, why
+  end
+  o.onNew = function(exp, xopts)
+    db.current = exp
+    R.begin(db, exp, xopts, { date = "2026-12-15 12:00", addon = "test" })
+  end
+  local _, exp = SE.play(o)
+  assert(moves >= 3, "au moins trois nœuds visités")
+  eq(exp.legend, "everlasting_affliction")
+  eq(type(exp.path), "table", "exp.path : nœuds visités")
+  assert(snap, "sauvegarde prise")
+  local back = Save.migrate(snap)
+  assert(back.current, "expédition rechargée")
+  eq(back.current.legend, "everlasting_affliction")
+  assert(#back.current.path >= 1, "nœuds visités gardés")
+  eq(db.records[1].start.path, "everlasting_affliction")
+  eq(exp.phase, "done")
+  local summary, entry = Save.finish(db, "2026-12-15 13:00")
+  eq(summary.legend, "everlasting_affliction", "bilan")
+  eq(entry.legend, "everlasting_affliction", "journal")
+end)
+
 test("autres classes : aucune trace des quêtes (pas de compteurs, pas de case, même expédition)", function()
   for _, class in ipairs({ "priest", "rogue" }) do
     local a = newExp({ class = class, seed = 11 })

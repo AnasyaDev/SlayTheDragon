@@ -1667,7 +1667,7 @@ function X.new(opts)
     if not (d and d.rarity == "legendary" and d.class == class) then
       error("not a legendary card of this class: " .. tostring(opts.path))
     end
-    exp.path = opts.path
+    exp.legend = opts.path -- (exp.path : nœuds visités de la zone, autre champ)
     exp.deck[#exp.deck + 1] = { id = opts.path, up = false }
   end
   if type(unlock.quests) == "table" then exp.unlock.quests = U.copyMap(unlock.quests) end
@@ -2182,6 +2182,6 @@ function X.summary(exp)
     beaten = U.copyArr(exp.beaten or {}),
     hp = exp.hp, maxHp = exp.maxHp, gold = exp.gold, goldEarned = s.goldEarned,
     deck = U.copy(exp.deck), relics = U.copyArr(exp.relics), killedBy = exp.killedBy,
-    path = exp.path, quest = exp.quest and U.copy(exp.quest) or nil,
+    legend = exp.legend, quest = exp.quest and U.copy(exp.quest) or nil,
   }
 end

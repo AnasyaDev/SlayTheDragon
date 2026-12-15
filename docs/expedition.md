@@ -476,7 +476,7 @@ records = {...} }`
 - Version 10 (15/12/2026, quêtes de classe et légendaires : `docs/quetes.md`) : `meta.quests = { [histoire] =
   chapitres acquis }`. Migration 9 → 10 (`Save.MIGRATIONS[9]` = `Save.normalize`) : une méta sans ce champ (v0.3.0)
   reçoit une table vide ; `Save.normalize` ne garde que des clés texte et des entiers ≥ 1. L'expédition reste en
-  version 9 : `exp.quest`, `exp.path`, `exp.unlock.quests` et `stats.temporaryUsed` sont facultatifs (absents =
+  version 9 : `exp.quest`, `exp.legend`, `exp.unlock.quests` et `stats.temporaryUsed` sont facultatifs (absents =
   aucune quête, aucune voie). Test « migration v9 -> v10 » (`Sim/tests_quests.lua`).
 
 ## Enregistrement des parties (`Core/Record.lua`, 19/11/2026)

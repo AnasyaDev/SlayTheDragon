@@ -696,8 +696,9 @@ function Meta.record(meta, exp)
     for _, id in ipairs(got.relics) do unlocked.relics[#unlocked.relics + 1] = id end
   end
   summary.unlocked = unlocked
-  -- quête de classe de l'expédition (docs/quetes.md) : { story, chapter, status, unlocks = { cards, legendary } (si
-  -- le chapitre a été résolu et acquis par cette expédition) }
+  -- légendaire de départ (option path, exp.legend ; docs/quetes.md) ; quête de classe de l'expédition : { story,
+  -- chapter, status, unlocks = { cards, legendary } (si le chapitre a été résolu et acquis par cette expédition) }
+  summary.legend = exp.legend
   local q = exp.quest
   if type(q) == "table" and q.story then
     summary.quest = { story = q.story, chapter = q.chapter, status = q.status }

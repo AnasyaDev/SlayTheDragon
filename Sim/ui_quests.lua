@@ -299,12 +299,12 @@ return function(T)
   local e4 = EXP()
   local has = false
   for _, cd in ipairs(e4 and e4.deck or {}) do if cd.id == "everlasting_affliction" then has = true end end
-  -- (exp.path, la légendaire de départ selon docs/quetes.md, est écrasé par la liste des nœuds visités à l'ouverture
-  -- de la carte : on lit l'enregistrement, qui garde les options de départ)
+  -- (exp.legend : légendaire de départ ; l'enregistrement garde l'option de départ start.path)
   local recs = ns.Persist.db.records or {}
   local rec = recs[#recs]
-  check("UQ4 départ : la voie part dans Controller.start (enregistrement start.path, légendaire au deck)",
-    e4 and rec and rec.start.path == "everlasting_affliction" and has, rec and tostring(rec.start.path))
+  check("UQ4 départ : la voie part dans Controller.start (exp.legend, enregistrement start.path, légendaire au deck)",
+    e4 and e4.legend == "everlasting_affliction" and rec and rec.start.path == "everlasting_affliction" and has,
+    rec and tostring(rec.start.path))
 
   -- 5. Carte légendaire (maquette legendaire-B2b), épique temporaire, jeton en combat ----------------------------
   local id0 = e4.map.start[1]
