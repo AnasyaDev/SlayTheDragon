@@ -11,7 +11,10 @@
 --        talents = { [nœud] = rang }, spec (arbre de talents de la classe, docs/talents.md ; défaut : aucun),
 --        epic (id d'une carte épique imposée au deck de départ),
 --        human (bot=human : { skill = …, width = … }, Bots.humanParams ; hors combat aussi, humanDecide),
---        fightBot (bot des combats à la place de bot : bot=human fightBot=heuristic isole le jeu hors combat)
+--        fightBot (bot des combats à la place de bot : bot=human fightBot=heuristic isole le jeu hors combat),
+--        legendary (id de la légendaire de départ, option path de Expedition.new ; docs/quetes.md),
+--        quest (true : quête de classe du compte simulé ; défaut : aucune), questDone (chapitres déjà acquis de
+--        chaque histoire de la classe : compte qui a avancé dans ses quêtes)
 return function(ns)
   local X, Rng, Bots, Meta, Card = ns.Expedition, ns.Rng, ns.Bots, ns.Meta, ns.Card
   local SE = {}
@@ -113,8 +116,10 @@ return function(ns)
     local worst, worstV = nil, math.huge
     local rm = botOf(exp).remove or {}
     for i = 1, #exp.deck do
-      -- skip donné (index de l'épique) : aucune épique du deck n'est choisie (plusieurs épiques par expédition)
-      if i ~= skip and not (skip and Card.isEpic(ns.Cards[exp.deck[i].id])) then
+      -- skip donné (index de l'épique) : aucune épique du deck n'est choisie (plusieurs épiques par expédition) ;
+      -- jamais une carte verrouillée (légendaire, objet de quête : le moteur refuse de les retirer)
+      local dd = ns.Cards[exp.deck[i].id]
+      if i ~= skip and not (skip and Card.isEpic(dd)) and not Card.locked(dd) then
         local card = exp.deck[i]
         local v = advised("remove", card.id) or rm[card.id] or rating(card.id) + 2
         v = v + Card.level(card) -- carte améliorée : +1 par palier
@@ -263,6 +268,24 @@ return function(ns)
   --   SE.CAMP_ACTION[id] = f(exp) -> valeur d'une action de feu de camp de zone, comparée au repos
   --     (≈ PV soignés × 0,15) et à l'amélioration (≈ 1) : prise si elle vaut plus.
   SE.KIND_SCORE, SE.EFFECT_VALUE, SE.CAMP_ACTION = {}, {}, {}
+
+  -- Quêtes de classe (docs/quetes.md) : le bot cherche la case (SE.QUEST_NODE), prend toujours l'objet
+  -- (SE.QUEST_TAKE, contre 40 po ≈ 1,2), trace le cercle au feu de camp s'il lui reste au moins SE.QUEST_CIRCLE_HP
+  -- de ses PV max après le prix (sinon il se repose ou améliore).
+  SE.QUEST_NODE, SE.QUEST_TAKE, SE.QUEST_CIRCLE_HP = 3.0, 8, 0.55
+  SE.KIND_SCORE.quest = function() return SE.QUEST_NODE end
+  SE.EFFECT_VALUE.questTake = function() return SE.QUEST_TAKE end
+  SE.EFFECT_VALUE.questDecline = function() return 0 end
+  for sid, st in pairs(ns.Quests or {}) do
+    for _, ch in ipairs(st.chapters) do
+      if ch.goal[1] == "campfire" then
+        local cost = ch.goal.cost or 0
+        SE.CAMP_ACTION["quest:" .. sid] = function(exp)
+          return (exp.hp - cost) >= exp.maxHp * SE.QUEST_CIRCLE_HP and 6 or -1
+        end
+      end
+    end
+  end
   -- Marchand sur le chemin : score 1,6, plus 1 par SE.RICH_STEP pièces au-delà de SE.RICH_GOLD (en or de Westfall :
   -- bourse divisée par X.priceFactor), au plus SE.RICH_MAX de plus. Un joueur qui a de quoi acheter cherche le
   -- marchand (à Westfall, la bourse dépasse rarement 150 avant le boss : routes presque inchangées).
@@ -505,7 +528,8 @@ return function(ns)
         for j = 1, #exp.deck do
           local card = exp.deck[j]
           local r = ns.Cards[card.id].rarity
-          local v = r ~= "basic" and r ~= "epic" and rating(card.id) + 0.5 * Card.level(card) or 0
+          local v = r ~= "basic" and r ~= "epic" and not Card.locked(ns.Cards[card.id])
+            and rating(card.id) + 0.5 * Card.level(card) or 0
           if v > bestV then i, bestV = j, v end
         end
       else
@@ -734,7 +758,23 @@ return function(ns)
     local act = opts.act or X.act
     -- fin du tour : carte gardée au choix (Traveler's Backpack) passée dans l'action (Expedition.act la pose)
     local function endTurn() act(exp, { "endTurn", Bots.retainPick(c) }) end
+    -- Quête de classe et épique temporaire (docs/quetes.md) : coups écartés (Bots.avoid), revus à chaque coup.
+    local avoidType, keepTemp = SE.questAvoid(exp, f)
+    local function setAvoid()
+      local p = c.player
+      local ratio = p.hp / math.max(p.maxHp, 1)
+      local noType = avoidType and ratio > SE.QUEST_GIVE_UP
+      local noTemp = keepTemp and ratio > SE.TEMP_PANIC
+      if noType or noTemp then
+        Bots.avoid = function(s, d)
+          return (noType and d.type == avoidType) or (noTemp and d.temporary == true)
+        end
+      else
+        Bots.avoid = nil
+      end
+    end
     while exp.phase == "combat" and exp.combat == c do
+      setAvoid()
       if c.round > maxRounds or steps > 2000 then
         stalled = true
         act(exp, { "abandon" })
@@ -750,6 +790,7 @@ return function(ns)
         endTurn()
       end
     end
+    Bots.avoid = nil
     local st = c.stats
     -- statistiques propres à la classe jouée (Sim/classes/<classe>.lua) : compteurs Combat.zstat de fin de combat
     local cend = SE.COMBAT_END[c.class]
@@ -764,6 +805,21 @@ return function(ns)
     }
   end
 
+  -- Coups écartés pendant un combat (Bots.avoid) : type de carte à ne pas jouer (quête « winWithout » en cours,
+  -- objet porté, hors boss) tant que les PV dépassent SE.QUEST_GIVE_UP des PV max ; épique temporaire gardée pour
+  -- un élite ou un boss, sauf sous SE.TEMP_PANIC des PV max. Renvoie type|nil, garder|nil.
+  SE.QUEST_GIVE_UP, SE.TEMP_PANIC = 0.5, 0.35
+  function SE.questAvoid(exp, f)
+    local avoidType
+    local q = exp.quest
+    if q and q.status == "active" and f.kind ~= "boss" and ns.Quest.hasItem(exp) then
+      local ch = ns.Quest.chapterDef(q.story, q.chapter)
+      if ch.goal[1] == "winWithout" then avoidType = ch.goal[2] end
+    end
+    local keepTemp = f.kind == "combat"
+    return avoidType, keepTemp or nil
+  end
+
   function SE.play(opts)
     local seed = opts.seed or 1
     onlyPath = opts.path
@@ -775,6 +831,13 @@ return function(ns)
     local unlocks = Meta.allUnlocked(level, zones)
     -- talents imposés (tree=, talents=, spec= de Sim/sim.lua) : figés au départ comme ceux du compte
     if opts.talents then unlocks.talents, unlocks.spec = opts.talents, opts.spec end
+    -- questDone=N : chaque histoire de la classe a N chapitres acquis (déblocages de quête, chapitre offert)
+    if opts.questDone and opts.questDone > 0 then
+      unlocks.quests = {}
+      for _, sid in ipairs(ns.Quest.stories(opts.class or "priest")) do
+        unlocks.quests[sid] = math.min(opts.questDone, #ns.Quests[sid].chapters)
+      end
+    end
     -- Drapeaux de compte : compte neuf sans zone gagnée (premier temps des histoires possible),
     -- compte vétéran dès une zone gagnée (premier temps vu, suite selon la parité de la graine).
     local flags = opts.flags
@@ -794,7 +857,8 @@ return function(ns)
     if so and mo and mo < so then maxZone = startZone end
     local xopts = { seed = seed, class = opts.class or "priest", zone = startZone, lastZone = maxZone,
       key = opts.key or 0, unlocks = unlocks, flags = flags, stats = true, quiet = opts.quiet ~= false,
-      epic = opts.epic ~= "none" and opts.epic or nil } -- epic=none : aucune épique (le bot les refuse toutes)
+      epic = opts.epic ~= "none" and opts.epic or nil, -- epic=none : aucune épique (le bot les refuse toutes)
+      path = opts.legendary, quest = opts.quest == true } -- quête de classe : seulement si demandée (quest=on)
     local exp = X.new(xopts)
     -- opts.act (exp, action) -> ok, raison : remplace Expedition.act (enregistrement, Sim/tests_replay.lua) ;
     -- opts.onNew(exp, options de Expedition.new) : appelé juste après la création
@@ -952,6 +1016,10 @@ return function(ns)
     record.epicsEnd = X.epicCount(exp)
     record.epicUp = ei and exp.deck[ei].up and 1 or 0
     record.events = exp.stats.events -- { id = réponse choisie }
+    -- quête de classe (docs/quetes.md) : état final (story, chapter, status, met, progress, stage) ; épiques
+    -- temporaires jouées
+    record.quest = exp.quest and ns.Util.copy(exp.quest) or nil
+    record.temporaryUsed = exp.stats.temporaryUsed or 0
     return record, exp
   end
 

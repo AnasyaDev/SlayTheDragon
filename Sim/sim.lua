@@ -35,6 +35,13 @@
 --   oldstun=1 : ancienne règle de Stunned pendant le tour ennemi (l'action part, le tour suivant est perdu)
 --   hp=N : PV de départ de la classe remplacés (runner=expedition), pour mesurer l'effet des PV.
 --   path=<voie> : récompenses de cartes limitées à une voie de la classe (runner=expedition), voie seule.
+--   path=<légendaire>|none : voie de départ des quêtes de classe (docs/quetes.md) : la carte légendaire de la
+--     classe au deck dès le départ (none : aucune) ; une valeur qui n'est pas l'id d'une carte légendaire garde le
+--     sens ci-dessus (voie de cartes).
+--   quest=on|off : quête de classe du compte simulé (défaut off : expéditions d'avant les quêtes) ; questdone=N :
+--     chaque histoire de la classe a déjà N chapitres acquis (chapitre N + 1 offert, cartes débloquées par les
+--     chapitres 1..N proposables). Rapport : « Quêtes de classe » (offerte = case posée sur une carte atteinte,
+--     vue, prise, résolue ; paliers du compteur ; victoires et Westfall battue avec / sans résolution).
 --   tune=Module.CLE=n[,Module.CLE=n] : constante numérique de réglage d'un module (ns.Druid.TAX…) remplacée le
 --     temps de la série, sans toucher au code (Druid.TAX=0 : sans taxe ; Druid.TREE_REGEN=0).
 --   sources=1 : d'où viennent dégâts, soins, Regen et Absorb du joueur, par combat (« Statistiques de zone »,
@@ -320,6 +327,31 @@ local function addRecord(agg, rec)
     rs.n = rs.n + 1
     if rec.won then rs.wins = rs.wins + 1 end
   end
+  -- Quête de classe (runner=expedition, quest=on) : par chapitre « histoire:n ».
+  local q = rec.quest
+  if q then
+    agg.quests = agg.quests or {}
+    local k = q.story .. ":" .. q.chapter
+    local qs = agg.quests[k] or { n = 0, placed = 0, met = 0, taken = 0, done = 0, stage1 = 0, stage2 = 0,
+      progress = 0, wins = 0, winsDone = 0, westfall = 0, westfallDone = 0 }
+    agg.quests[k] = qs
+    qs.n = qs.n + 1
+    if q.node then qs.placed = qs.placed + 1 end
+    if q.met then qs.met = qs.met + 1 end
+    if q.status == "active" or q.status == "done" then qs.taken = qs.taken + 1 end
+    if q.status == "done" then qs.done = qs.done + 1 end
+    if (q.stage or 0) >= 1 then qs.stage1 = qs.stage1 + 1 end
+    if (q.stage or 0) >= 2 then qs.stage2 = qs.stage2 + 1 end
+    qs.progress = qs.progress + (q.progress or 0)
+    local wf = rec.zones and rec.zones[1] and rec.zones[1].beaten
+    if rec.won then qs.wins = qs.wins + 1 end
+    if wf then qs.westfall = qs.westfall + 1 end
+    if q.status == "done" then
+      if rec.won then qs.winsDone = qs.winsDone + 1 end
+      if wf then qs.westfallDone = qs.westfallDone + 1 end
+    end
+  end
+  agg.temporaryUsed = (agg.temporaryUsed or 0) + (rec.temporaryUsed or 0)
   -- Rencontres vues (runner=expedition) : fréquence, victoires, réponses choisies.
   for id, ci in pairs(rec.events or {}) do
     agg.events = agg.events or {}
@@ -457,6 +489,7 @@ local function simTalents(ns)
   return map, spec
 end
 
+local legendaryPath -- path=<légendaire>|none (runRange)
 local function runRange(from, to)
   local ns = dofile(root .. "/Sim/load.lua")(root)
   applyTune(ns)
@@ -492,6 +525,9 @@ local function runRange(from, to)
     ns.Combat.interruptPlayer = function() end
   end
   local agg = newAgg()
+  -- path=<légendaire>|none (docs/quetes.md) : voie de départ ; sinon path=<voie> (cartes d'une voie)
+  local lp = opts.path
+  legendaryPath = (lp == "none" or (lp and ns.Cards[lp] and ns.Cards[lp].rarity == "legendary")) and lp or nil
   -- bot=human : skill= et paramètres nommés (Bots.HUMAN_RANGE) passés tels quels
   local human
   if opts.bot == "human" then
@@ -504,7 +540,9 @@ local function runRange(from, to)
       rec = ns.SimExpedition.play({ seed = seed0 * 1000003 + i, bot = opts.bot or "heuristic",
         pick = opts.pick or "rated", cap = tonumber(opts.cap or 400), key = tonumber(opts.key or 0),
         meta = opts.meta or "start", class = opts.class, force = force, level = tonumber(opts.level),
-        hp = tonumber(opts.hp), path = opts.path, zones = tonumber(opts.zones), zone = opts.zone,
+        hp = tonumber(opts.hp), path = not legendaryPath and opts.path or nil, zones = tonumber(opts.zones),
+        zone = opts.zone, legendary = legendaryPath ~= "none" and legendaryPath or nil, quest = opts.quest == "on",
+        questDone = tonumber(opts.questdone),
         startZone = opts.startzone, maxZone = opts.maxzone, talents = talents, spec = spec,
         epic = opts.epic ~= "" and opts.epic or nil, human = human, fightBot = opts.fightbot })
     else
@@ -1025,6 +1063,26 @@ local function report(a, title)
     end
     out("Visites par expédition : " .. table.concat(vs, ", "))
     out("")
+    -- Quêtes de classe (quest=on, docs/quetes.md) : par chapitre, expéditions où il est offert (quête posée), case
+    -- placée sur une carte atteinte, personnage vu, objet pris, chapitre résolu ; paliers du compteur ; victoires et
+    -- Westfall battue, avec ou sans le chapitre résolu.
+    if a.quests then
+      out("Quêtes de classe          offerte  case   vue   prise  résolue  palier1 palier2  cpt moy   vict. résolu/non"
+        .. "   Westfall battue résolu/non")
+      local ks = {}
+      for k in pairs(a.quests) do ks[#ks + 1] = k end
+      table.sort(ks)
+      for _, k in ipairs(ks) do
+        local q = a.quests[k]
+        local nd = q.n - q.done
+        out(("  %-24s %5d  %5s %5s %5s  %6s  %6s  %6s  %6.1f   %6s / %-6s   %6s / %-6s"):format(k, q.n,
+          pct(q.placed, q.n), pct(q.met, q.n), pct(q.taken, q.n), pct(q.done, q.n), pct(q.stage1, q.n),
+          pct(q.stage2, q.n), q.progress / q.n, pct(q.winsDone, q.done), pct(q.wins - q.winsDone, nd),
+          pct(q.westfallDone, q.done), pct(q.westfall - q.westfallDone, nd)))
+      end
+      out(("Épiques temporaires jouées : %.2f par expédition"):format((a.temporaryUsed or 0) / a.runs))
+      out("")
+    end
     out("Rencontres               famille  vues/100  vict. avec  vict. sans  écart   réponses choisies (%)")
     local eids = {}
     for id in pairs(a.events or {}) do eids[#eids + 1] = id end

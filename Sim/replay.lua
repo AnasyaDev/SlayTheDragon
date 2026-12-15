@@ -611,6 +611,12 @@ function M.header(rec, out, current)
   end
   table.sort(tl)
   out("Talents : " .. (#tl > 0 and table.concat(tl, ", ") or "aucun") .. (u.spec and (" ; voie " .. tostring(u.spec)) or ""))
+  -- quêtes de classe (docs/quetes.md) : chapitres acquis au départ, voie de départ (légendaire), quête coupée
+  local qs = {}
+  for id, n in pairs(u.quests or {}) do qs[#qs + 1] = id .. " " .. tostring(n) end
+  table.sort(qs)
+  out(("Quêtes de classe : %s ; voie de départ : %s%s"):format(#qs > 0 and table.concat(qs, ", ") or "aucun chapitre",
+    tostring(s.path or "aucune"), s.quest == false and " ; quête désactivée" or ""))
 end
 
 -- Ligne de la liste (list=1).

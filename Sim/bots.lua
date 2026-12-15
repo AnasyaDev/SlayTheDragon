@@ -423,8 +423,12 @@ return function(ns)
     return { "play", a[1], a[2], a[3] and "nospend" or nil }
   end
   -- Conseil de la classe (ns.ClassRules[classe].botSkip(c, a) : coup à ne pas essayer), puis des zones.
+  -- Bots.avoid(s, d) -> vrai : carte de la main à ne pas jouer (posé par Sim/expedition.lua le temps d'un combat :
+  -- quête de classe « gagner sans Attack », épique temporaire gardée pour un élite ; docs/quetes.md).
   local function skipAct(zb, s, a)
     if a[1] == 0 then return false end
+    local av = Bots.avoid
+    if av and av(s, Card.def(s.hand[a[1]])) then return true end
     local cr = ns.ClassRules[s.class]
     if cr and cr.botSkip and cr.botSkip(s, a) then return true end
     if not zb then return false end
