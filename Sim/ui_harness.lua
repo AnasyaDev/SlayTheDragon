@@ -13884,6 +13884,16 @@ do
     EXP = EXP, button = button, clickOption = clickOption, option = option, currentKind = currentKind, R = R, V = V })
 end
 
+-- Quêtes de classe et légendaires (docs/quetes.md ; docs/interface.md, « Quêtes de classe et légendaires ») :
+-- Sim/ui_quests.lua (return function(T) … end ; même T que les talents). Aperçus build/snap/quest-*.svg.
+print("UQ  quêtes de classe et légendaires : case de quête (à portée, hors de portée), rencontre de Gakin (sceau, halo, encre, objet de la réponse), carte de quête en main et au deck, voie de départ (verrouillée, débloquée, choisie, gardée par classe, Controller.start), légendaire et épique temporaire, jeton en combat, feu de camp, Hollow Soulstone à trois états")
+do
+  local R = dofile(root .. "/Sim/ui_render.lua")
+  R.H = H
+  dofile(root .. "/Sim/ui_quests.lua")({ H = H, check = check, snap = snap, root = root, SEED = SEED, UI = UI,
+    EXP = EXP, button = button, clickOption = clickOption, option = option, currentKind = currentKind, R = R, V = V })
+end
+
 print("U16 méthodes d'API inconnues appelées")
 local names = {}
 for k in pairs(H.unknown) do names[#names + 1] = k end
