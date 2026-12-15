@@ -1061,6 +1061,16 @@ build/venv/bin/python tools/build_media.py   # options : --psd, --icons, --font
 - **Icônes** : seules celles que nomme `UI/Art.lua` (champ `tga = "Nom"`, 81 aujourd'hui), copiées de
   `~/Téléchargements/ICONS` (déjà en TGA 32 bits 128 px). Une icône introuvable est signalée par le
   script et l'interface garde l'icône du jeu.
+- **Pièces légendaires** (rang au-dessus de l'épique, 15/12/2026, maquette `legendaire-B2b` validée ; **déclarées,
+  pas encore branchées** dans `W.card`) : `card_ribbon_legendary` et `card_cost_legendary` = la formule des pièces
+  épiques (`epic_tint`) à la teinte orange 0,083 (#ff8000, objets légendaires de WoW ; `LEGENDARY_PIECES`, gain
+  plus fort : orange franc), mêmes toiles et zones utiles que `card_ribbon` / `card_cost` ; `card_body_legendary`
+  = `card_body_violet` passé à la teinte 0,083, 75 % de sa saturation, même valeur (`hue_shift` : pêche clair,
+  moins saturé que le halo). Faites par la régénération complète, ou seules par
+  `build/venv/bin/python -I tools/build_media.py --legendary-only` depuis `Media/card_ribbon.tga`,
+  `Media/card_cost.tga` et `Media/card_body_violet.tga` (Pillow + numpy, sans le PSD), qui ajoute leurs trois
+  entrées à la table `tex` de `UI/SkinData.lua` à leur place alphabétique (comme `--epic-only`). Nouvelles
+  textures : relancer le client.
 - **Sorties** : `Media/*.tga`, `Media/Icons/*.tga`, `Media/Fonts/*.ttf`, `UI/SkinData.lua` (fichier GÉNÉRÉ :
   nom → fichier, toile, zone utile, coordonnées de texture, coin et liseré des neuf tranches, géométrie
   de la carte en fractions de la largeur du corps, centre et longueur utile du nom), aperçus PNG dans

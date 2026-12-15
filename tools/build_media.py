@@ -27,6 +27,9 @@ Usage (depuis la racine du dépôt) :
   --icons-only : ajoute seulement les icônes nouvellement nommées (nouvelle classe), rien d autre.
   --epic-only : refait seulement les pièces violettes des cartes épiques (card_ribbon_epic, card_cost_epic) à
                 partir de Media/card_ribbon.tga et Media/card_cost.tga, et leurs entrées de UI/SkinData.lua.
+  --legendary-only : refait seulement les pièces orange des cartes légendaires (card_ribbon_legendary,
+                card_cost_legendary, card_body_legendary) à partir de Media/card_ribbon.tga, Media/card_cost.tga
+                et Media/card_body_violet.tga, et leurs entrées de UI/SkinData.lua.
 Rejouable : les rendus du PSD sont mis en cache dans build/media_cache (clé = commandes envoyées).
 """
 import argparse, hashlib, json, math, os, pathlib, re, shutil, struct, subprocess, sys
@@ -41,6 +44,8 @@ ap.add_argument("--icons", default=os.environ.get("STD_ICONS", str(SOURCES / "IC
 ap.add_argument("--font", default=os.environ.get("STD_FONT", str(HOME / ".local/share/fonts/BalooChettan2.ttf")))
 ap.add_argument("--epic-only", action="store_true",
                 help="refait seulement les pièces violettes des cartes épiques (ruban, languette de coût)")
+ap.add_argument("--legendary-only", action="store_true",
+                help="refait seulement les pièces orange des cartes légendaires (ruban, languette, corps)")
 ap.add_argument("--icons-only", action="store_true",
                 help="n'ajoute que les icônes manquantes (Media/Icons, table icons de UI/SkinData.lua)")
 ARGS = ap.parse_args()
@@ -144,15 +149,38 @@ EPIC_HUE = 0.775
 EPIC_PIECES = {"card_ribbon": dict(sat=0.62, gain=1.35, edge=0.25), "card_cost": dict(sat=0.75, gain=0.95, edge=0.1)}
 
 
-def epic_tint(im, sat, gain, edge):
+def epic_tint(im, sat, gain, edge, hue=EPIC_HUE):
     import numpy as np
     a = np.asarray(im.convert("RGBA")).astype(np.float32) / 255
     rgb, al = a[..., :3], a[..., 3:]
     hsv = np.asarray(Image.fromarray((rgb * 255).astype(np.uint8)).convert("HSV")).astype(np.float32) / 255
     v = hsv[..., 2]
-    out = np.stack([np.full_like(v, EPIC_HUE), sat * (1 - edge * v), np.clip(v * gain, 0, 1)], -1)
+    out = np.stack([np.full_like(v, hue), sat * (1 - edge * v), np.clip(v * gain, 0, 1)], -1)
     o = np.asarray(Image.fromarray((out * 255).astype(np.uint8), "HSV").convert("RGB")).astype(np.float32) / 255
     return Image.fromarray((np.concatenate([o, al], -1) * 255).astype(np.uint8), "RGBA")
+
+
+# ---------------------------------------------------------------------------
+# Cartes légendaires (rang au-dessus de l'épique) : ruban et languette de coût de la formule épique en orange vif
+# (objets légendaires de WoW, #ff8000 ; gain plus fort : orange franc, liseré clair) ; corps = corps violet du
+# pack à la teinte orange, 75 % de sa saturation, même valeur (pêche clair, moins saturé que le halo : le
+# panneau du texte et la plaque sont des pièces à part, ils gardent leur contraste). Maquette validée le
+# 15/12/2026 (legendaire-B2b).
+# ---------------------------------------------------------------------------
+LEGENDARY_HUE = 0.083
+LEGENDARY_PIECES = {"card_ribbon": dict(sat=0.9, gain=1.9, edge=0.35), "card_cost": dict(sat=0.95, gain=1.15, edge=0.15)}
+LEGENDARY_BODY_SAT = 0.75
+
+
+def hue_shift(im, hue, sat_k):
+    """Teinte HSV remplacée par `hue`, saturation × sat_k, valeur et alpha gardés."""
+    import numpy as np
+    a = np.asarray(im.convert("RGBA")).astype(np.float32) / 255
+    rgb, al = a[..., :3], a[..., 3:]
+    hsv = np.asarray(Image.fromarray((rgb * 255).round().astype(np.uint8)).convert("HSV")).astype(np.float32) / 255
+    out = np.stack([np.full_like(hsv[..., 0], hue), np.clip(hsv[..., 1] * sat_k, 0, 1), hsv[..., 2]], -1)
+    o = np.asarray(Image.fromarray((out * 255).round().astype(np.uint8), "HSV").convert("RGB")).astype(np.float32) / 255
+    return Image.fromarray((np.concatenate([o, al], -1) * 255).round().astype(np.uint8), "RGBA")
 
 
 def read_tga(path):
@@ -167,15 +195,17 @@ def read_tga(path):
     return im if hdr[11] & 0x20 else im.transpose(Image.FLIP_TOP_BOTTOM)
 
 
-if ARGS.epic_only:
+def derive_only(pieces):
+    """Modes --epic-only et --legendary-only : pieces = [(nom, pièce de base, retouche)] ; chaque pièce est
+    tirée de Media/<base>.tga (même toile, même zone utile), écrite dans Media/<nom>.tga, et son entrée de la
+    table tex de UI/SkinData.lua (copie de celle de la base, fichier changé) remplacée ou insérée à sa place
+    dans l'ordre alphabétique (celui de la régénération complète)."""
     skin_path = ROOT / "UI/SkinData.lua"
     skin_src = skin_path.read_text(encoding="utf-8")
-    for base, opt in EPIC_PIECES.items():
-        name = base + "_epic"
-        im = bleed(epic_tint(read_tga(MEDIA / (base + ".tga")), **opt))
+    for name, base, fn in pieces:
+        im = bleed(fn(read_tga(MEDIA / (base + ".tga"))))
         write_tga(im, MEDIA / (name + ".tga"))
         im.save(PREVIEW / (name + ".png"))
-        # entrée de la table tex : copie de celle de la pièce de base, fichier changé
         m = re.search(r"\n    %s = \{\n(.*?)\n    \},\n" % base, skin_src, re.S)
         assert m, base + " introuvable dans UI/SkinData.lua"
         entry = m.group(0).replace("    %s = {" % base, "    %s = {" % name).replace(
@@ -184,10 +214,26 @@ if ARGS.epic_only:
         if old:
             skin_src = skin_src[:old.start()] + entry + skin_src[old.end():]
         else:
-            skin_src = skin_src[:m.end()] + entry[1:] + skin_src[m.end():]
+            tex = re.search(r"\n  tex = \{\n(.*?)\n  \},?\n", skin_src, re.S)
+            assert tex, "table tex introuvable dans UI/SkinData.lua"
+            at = tex.end(1) + 1                      # par défaut : après la dernière entrée
+            for e in re.finditer(r"^    ([A-Za-z_][A-Za-z0-9_]*) = \{$", tex.group(1), re.M):
+                if e.group(1) > name:
+                    at = tex.start(1) + e.start()
+                    break
+            skin_src = skin_src[:at] + entry[1:] + skin_src[at:]
         print("écrit :", name)
     skin_path.write_text(skin_src, encoding="utf-8")
     sys.exit(0)
+
+
+if ARGS.epic_only:
+    derive_only([(b + "_epic", b, lambda im, o=o: epic_tint(im, **o)) for b, o in EPIC_PIECES.items()])
+
+if ARGS.legendary_only:
+    derive_only([(b + "_legendary", b, lambda im, o=o: epic_tint(im, hue=LEGENDARY_HUE, **o))
+                 for b, o in LEGENDARY_PIECES.items()]
+                + [("card_body_legendary", "card_body_violet", lambda im: hue_shift(im, LEGENDARY_HUE, LEGENDARY_BODY_SAT))])
 
 # --icons-only : n'ajoute que les icônes nouvellement nommées (classes ajoutées) dans Media/Icons et dans
 # la table `icons` de UI/SkinData.lua, sans relire le PSD ni régénérer les autres textures.
@@ -421,11 +467,15 @@ for key, col in BODY_COLORS.items():
     im, box = piece("body_" + key, [L["back"], L["color"]], [("layer.fill.solidColor.set", {"layer": L["color"], "color": col})])
     body_box = body_box or box
     emit("card_body_" + key, im, box, maxh=512, canvas=(512, 512))
+    if key == "violet":
+        emit("card_body_legendary", hue_shift(im, LEGENDARY_HUE, LEGENDARY_BODY_SAT), None, maxh=512, canvas=(512, 512))
 BX, BY, BW, BH = body_box
 
 im, box = piece("ribbon", [L["ribbon"]])
 emit("card_ribbon", im, box, maxw=512, canvas=(512, 256))
 emit("card_ribbon_epic", epic_tint(im, **EPIC_PIECES["card_ribbon"]), None, maxw=512, canvas=(512, 256))
+emit("card_ribbon_legendary", epic_tint(im, hue=LEGENDARY_HUE, **LEGENDARY_PIECES["card_ribbon"]), None, maxw=512,
+     canvas=(512, 256))
 # Nom (ruban horizontal, redessiné dans le PSD) : centré à l'aplomb du corps, à la hauteur du calque de
 # texte « Name » du PSD ; longueur utile = largeur, symétrique autour du centre, où la bande du ruban
 # couvre toute la hauteur de ce calque (les replis et les queues sont exclus).
@@ -449,6 +499,8 @@ name_len = 2 * half
 im, box = piece("cost", [L["cost"]])
 emit("card_cost", im, box, maxw=256, canvas=(256, 128))
 emit("card_cost_epic", epic_tint(im, **EPIC_PIECES["card_cost"]), None, maxw=256, canvas=(256, 128))
+emit("card_cost_legendary", epic_tint(im, hue=LEGENDARY_HUE, **LEGENDARY_PIECES["card_cost"]), None, maxw=256,
+     canvas=(256, 128))
 im, box = piece("panel", [L["panel"]])
 emit("card_panel", im, box, maxw=256, canvas=(256, 256))
 panel_img, panel_box = im, box
