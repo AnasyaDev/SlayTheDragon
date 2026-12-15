@@ -75,7 +75,7 @@ rencontres) par le palier commun du compte (`tier` ≤ `exp.unlock.common`). Dé
 | `map` | `{"path", idNoeud}` : un nœud de `Map.nextNodes(exp.map, exp.node)` |
 | `combat` | `{"play", indexMain, indexEnnemi?, "nospend"?}` (« nospend » : carte « Spend N » jouée sans dépenser), `{"endTurn", uidGardée?}` (carte gardée au choix en fin de tour, Traveler's Backpack ; refus `"keep"`), `{"potion", emplacement, indexEnnemi?}` |
 | `reward` | `{"pickCard", i}`, `{"skipCards"}`, `{"pickEpic", i}`, `{"skipEpic"}` (choix « Epic », `r.epics`), `{"takePotion"}`, `{"leave"}` |
-| `campfire` | `{"rest"}`, `{"upgrade", indexDeck}`, `{"leave"}` |
+| `campfire` | `{"rest"}`, `{"upgrade", indexDeck}`, `{"campAction", id}` (réponses de zone et de quête de classe : `Expedition.campActions`, entrée `quest = true` pour la quête, `docs/quetes.md`), `{"leave"}` |
 | `merchant` | `{"buyCard", i}`, `{"buyRelic", i}`, `{"buyPotion", i}`, `{"remove", indexDeck}`, `{"leave"}` |
 | `event` | `{"choose", i}` puis `{"leave"}` (si le choix n'a pas de suite) ; une réponse indisponible n'est pas dans `choices` et `act` la refuse avec sa raison (texte) |
 | `select` (suite de rencontre) | `{"select", indexDeck}`, `{"skipSelect"}` ; ensuite la récompense de la même réponse s'il y en a une, sinon la carte |
@@ -124,6 +124,7 @@ Données simples uniquement (pas de fonction ni de métatable : `Save.isPlain`).
 | `lastRest` | PV rendus par le dernier repos |
 | `stats` | `{ cleared, elites, bosses, combats, goldEarned, goldSpent, cardsAdded, removed, upgraded, visits = {type = n}, events = {id = réponse (0 = pas encore choisi)} }` |
 | `result` | `won` (Nefarian battu), `lost`, `abandoned` (phase `done`) ; `killedBy` en cas de défaite |
+| `quest`, `path` | quête de classe de l'expédition (une au plus) et légendaire choisie au départ : `docs/quetes.md` |
 
 Aides de lecture : `Expedition.currentNode(exp)`, `Expedition.actName(exp)` (nom de la zone en cours),
 `Expedition.campaignPos(exp)` (rang, 7), `Expedition.campaignName(exp)` (« Duskwood · 2/7 »), `Expedition.nextZone(exp)`,
@@ -409,7 +410,7 @@ zone, épique à l'entrée » comptent les expéditions entrées avec AU MOINS u
 
 ## Sauvegarde (`Core/Save.lua`)
 
-`SlayTheDragonDB = { version = 9, meta, current = <expédition ou nil>, journal = {...}, quarantine = {...},
+`SlayTheDragonDB = { version = 10, meta, current = <expédition ou nil>, journal = {...}, quarantine = {...},
 records = {...} }`
 
 - `Save.new()`, `Save.migrate(db)` (une migration par version dans `Save.MIGRATIONS`, état
@@ -472,6 +473,11 @@ records = {...} }`
   d'avant la v5 gardent `rep`, sans `zone` ; celles d'avant la v6, sans `beaten`).
 - Version 9 (19/11/2026) : `db.records`, enregistrements rejouables (section suivante). Migration 8 → 9 : liste
   vide ; `Save.normalize` retire les entrées illisibles et ramène la liste à 20.
+- Version 10 (15/12/2026, quêtes de classe et légendaires : `docs/quetes.md`) : `meta.quests = { [histoire] =
+  chapitres acquis }`. Migration 9 → 10 (`Save.MIGRATIONS[9]` = `Save.normalize`) : une méta sans ce champ (v0.3.0)
+  reçoit une table vide ; `Save.normalize` ne garde que des clés texte et des entiers ≥ 1. L'expédition reste en
+  version 9 : `exp.quest`, `exp.path`, `exp.unlock.quests` et `stats.temporaryUsed` sont facultatifs (absents =
+  aucune quête, aucune voie). Test « migration v9 -> v10 » (`Sim/tests_quests.lua`).
 
 ## Enregistrement des parties (`Core/Record.lua`, 19/11/2026)
 

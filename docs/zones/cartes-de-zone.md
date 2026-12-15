@@ -6,7 +6,8 @@ gardent qu'un renvoi.
 
 ## Ce qui change par rapport à la version 1
 
-Le joueur a relevé la barre (`docs/zones/decisions.md`) : **une seule épique par expédition**, et chaque
+Le joueur a relevé la barre (`docs/zones/decisions.md`) : **une seule épique par expédition** (règle remplacée le 19/11/2026 : plusieurs épiques
+par deck, `docs/expedition.md`), et chaque
 épique **pilote le build**. Une épique change une règle de la classe pour toute l'expédition et fait naître
 un deck qui n'existe pas sans elle. Deux tests, passés par chacune des 35 :
 

@@ -69,12 +69,17 @@ target, effects, text, up, cast, cooldown, exhaust, retain, power, hooks, level)
 | `lasts = N` | Power à durée : retiré à la fin du N-ième round (crochet `powerLasts`) ; `c.player.powerTurns[uid]` |
 | `replacedTo = "exhaust"` | un Power remplacé ou expiré part aux consumées (défausse par défaut) |
 | `level` | niveau de classe (1 à 7) qui débloque la carte ou le bibelot (table du GDD, « Progression par classe » ci-dessous) ; lu par `Expedition.cardPool` / `relicPool` (`Expedition.unlocked`) et l'écran de progression. Plus de `rep` ni de Ligue |
-| `zone = "<id>"` | carte de zone (avec `class`, sans `level`) = **carte épique** (`rarity = "epic"`), débloquée par la première victoire de la classe dans cette zone, introuvable autrement ; hors de la grille des niveaux (`Meta.classContent`), montrée par l'onglet « Zones » de l'écran Progress (`docs/zones.md`) ; une seule par expédition (`docs/expedition.md`, « Cartes épiques ») |
+| `zone = "<id>"` | carte de zone (avec `class`, sans `level`) = **carte épique** (`rarity = "epic"`), débloquée par la première victoire de la classe dans cette zone, introuvable autrement ; hors de la grille des niveaux (`Meta.classContent`), montrée par l'onglet « Zones » de l'écran Progress (`docs/zones.md`) ; plusieurs épiques par deck (décision du 19/11/2026, `docs/expedition.md`, « Cartes épiques ») |
 | `transforms = { [id] = id_variante }` | épique : tant qu'elle est dans le deck, ces cartes se jouent comme leur variante (`Card.applyTransforms`), avec l'état amélioré de l'originale |
 | `variant = true` | variante d'une épique : jamais collectionnable (récompenses, marchand, rencontres, progression) ; donner une amélioration (`up`) si l'originale en a une |
 | `innate = true` | « Innate. » (mot de plaque, en fin de texte) : la carte est dans la main de départ de chaque combat, **à la place** d'une carte piochée (main de 5 inchangée ; au-delà de 5 cartes Innate, les suivantes restent sur le dessus de la pioche) ; `Combat.placeInnate` |
 | `deckHooks = { nom = f(c, src, …) }` | effet passif **tant que la carte est dans le deck** : crochets actifs tout le combat, quelle que soit sa pile (même contrat que les Powers, `src = { id, up, uid }`, passent après les Powers et avant les bibelots ; `c.passives`) |
 | `whileInDeck = f(c, src)` | appelé une fois par exemplaire au début du combat (après `init` de la classe, avant `onCombatStart`) |
+| `rarity = "legendary"` | carte **légendaire** d'une histoire de quête de classe (`docs/quetes.md`) : une seule par deck, en jeu dès le début de chaque combat (`c.legendary`, ses `deckHooks` dans `c.passives`), jamais tirée (récompenses, marchand, chutes), ni retirée, ni copiée, ni transformée, ni améliorée ; obtenue par le chapitre 3 ou choisie comme « voie » au départ |
+| `questItem = true` | objet de quête (carte injouable ou bibelot) : jamais tiré, ni retiré, ni copié, ni amélioré, ni transformé ; n'est pas une Curse (`docs/quetes.md`) |
+| `questUnlock = { story, n }` | carte (ou bibelot) débloquée pour le compte par le chapitre `n` de l'histoire `story` (`Expedition.unlocked`), hors de la grille des niveaux |
+| `temporary = true` | « Single use. » : épique temporaire, part du deck de l'expédition après le combat où elle a été jouée (`Expedition.dropUsedTemporary`) ; va dans la pioche comme une carte ordinaire (pas dans `c.epic`), jamais transformée ni comptée dans `epicCount` |
+| `noUpgrade = true` | aucune amélioration (comme `classSpell`) : `Card.defById` rend toujours le palier 0 |
 
 Raretés et voies : 34 cartes = 4 de départ (`rarity = "basic"`, `path = "start"`, `level = 1`) + 13 communes,
 11 inhabituelles, 6 rares ; 10 par voie ; niveaux : voir « Progression par classe » (test « progression :

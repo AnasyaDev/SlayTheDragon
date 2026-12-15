@@ -8,7 +8,8 @@ fiche qui n'est pas tranchée ici, on prend la version que la fiche propose.
   Mountain. La Ligue est supprimée. Clés par zone et par classe, +15 % d'expérience par niveau, pas de cote.
 - **Cartes de zone = cartes épiques.** Une par classe et par zone, débloquée par la première victoire de la classe
   dans la zone.
-- **Une seule épique par expédition.** Le deck ne peut contenir qu'une carte épique : en prendre une autre remplace
+- **Une seule épique par expédition** (remplacé le 19/11/2026 : plusieurs épiques par deck, `docs/expedition.md`,
+  « Cartes épiques » ; une seule **légendaire** par deck, `docs/quetes.md`). Le deck ne peut contenir qu'une carte épique : en prendre une autre remplace
   la précédente. Une épique au moins est proposée à coup sûr dans chaque expédition (parmi celles que la classe a
   débloquées).
 - **Une épique PILOTE le build.** Ce n'est ni une réponse à une zone ni une bonne carte de plus : elle change les
