@@ -76,6 +76,7 @@ Art.statusIcons.bleed = I("Ability_Gouge")
 
 Art.classes.warrior = I("ClassIcon_Warrior")
 Art.classes.warrior.wow = "WARRIOR"
+Art.classes.warrior.color = Art.hex("#C69B6D") -- couleur de classe du jeu (quêtes de classe)
 Art.classes.warrior.resource = { tga = "Ability_Warrior_FocusedRage", icon = "Interface\\Icons\\ability_warrior_focusedrage",
   color = "attackText" }
 

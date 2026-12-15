@@ -77,7 +77,11 @@ end
 
 Art.classes.warlock = I("ClassIcon_Warlock")
 Art.classes.warlock.wow = "WARLOCK"
--- Quête de classe Affliction (docs/quetes.md ; socle du 15/12/2026, art minimal en attendant la piste interface).
+-- Couleur de classe du jeu (#8788EE) : case, rencontre et feu de camp des quêtes de classe ; encre du titre sur le
+-- parchemin (lisible, plus bleue que le violet sombre des rencontres d'histoire #55237d) ; maquettes du 15/12/2026.
+Art.classes.warlock.color = hex("#8788EE")
+Art.classes.warlock.ink = { 0.33, 0.27, 0.72 }
+-- Quête de classe Affliction (docs/quetes.md ; interface : docs/interface.md, « Quêtes de classe et légendaires »).
 -- Icônes déjà dans Media/Icons ; Summon Doomguard et Major Soulstone : icônes provisoires.
 Art.cards.sealed_grimoire        = I("INV_Misc_Book_09")
 Art.cards.ritual_candles         = I("INV_Misc_Candle_02")
@@ -85,10 +89,19 @@ Art.cards.summon_doomguard       = I("Spell_Shadow_RitualOfSacrifice")
 Art.cards.major_soulstone        = I("Spell_Shadow_SoulGem")
 Art.cards.everlasting_affliction = I("Spell_DeathKnight_NecroticPlague")
 Art.relics.hollow_soulstone      = I("INV_Misc_Gem_Amethyst_02")
+-- trois états de la pierre (ns.Quest.view(exp).stage : 0 vide, 1 à moitié pleine, 2 pleine) : éclat d'âme éteint
+-- (grisé, assombri), éclat d'âme, pierre d'âme allumée ; aucun compteur affiché (le joueur devine)
+Art.relics.hollow_soulstone.stages = {
+  { tga = "INV_Misc_Gem_Amethyst_02", icon = "Interface\\Icons\\inv_misc_gem_amethyst_02", grey = 0.45 },
+  I("INV_Misc_Gem_Amethyst_02"),
+  I("Spell_Shadow_SoulGem"),
+}
 -- Gakin the Darkbinder : créature 6122 de la version classique (absente des caches Forever, non vérifiable hors
 -- jeu) ; replis du cache enUS : Maximillian Crowe (906) 3271, Dane Winslow (6373) 5087, Drusilla La Salle (459) 3345
+-- Médaillon de repli (aucun modèle chargé) : portrait d'humain comme les autres PNJ de Hurlevent, pas le grimoire
+-- (l'objet qu'il remet : ce serait un indice de trop sur le personnage)
 Art.npcs.gakin = { creature = 6122, display = { 3271, 5087, 3345 },
-  icon = { icon = "Interface\\Icons\\inv_misc_book_09", tga = "INV_Misc_Book_09" } }
+  icon = { icon = 236448, tga = "Achievement_Character_Human_Male" } }
 -- Doomguard (chapitre 3) : Doomguard (249236, cache enUS) 4426 ; repli Doomguard Xarkul (267439) 2727
 Art.enemies.doomguard = { creature = 249236, display = { 4426, 2727 }, icon = I("Spell_Shadow_RitualOfSacrifice") }
 

@@ -95,6 +95,7 @@ Art.statusIcons.bleed = Art.statusIcons.bleed or I("Ability_Gouge")
 
 Art.classes.rogue = I("ClassIcon_Rogue")
 Art.classes.rogue.wow = "ROGUE"
+Art.classes.rogue.color = Art.hex("#FFF468") -- couleur de classe du jeu (quêtes de classe)
 Art.classes.rogue.resource = { tga = "INV_ThrowingKnife_04", icon = "Interface\\Icons\\inv_throwingknife_04",
   color = "goldText" }
 

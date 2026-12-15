@@ -84,6 +84,7 @@ end
 
 Art.classes.druid = I("ClassIcon_Druid")
 Art.classes.druid.wow = "DRUID"
+Art.classes.druid.color = Art.hex("#FF7C0A") -- couleur de classe du jeu (quêtes de classe)
 -- ressource sans forme (« Reserve ») : icône de la classe ; la pastille suit la forme (Art.druidForms)
 Art.classes.druid.resource = { tga = "ClassIcon_Druid", icon = "Interface\\Icons\\classicon_druid", color = "textSoft" }
 

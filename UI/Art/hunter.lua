@@ -86,6 +86,7 @@ Art.statusIcons.bleed = Art.statusIcons.bleed or I("Ability_Gouge")
 
 Art.classes.hunter = I("ClassIcon_Hunter")
 Art.classes.hunter.wow = "HUNTER"
+Art.classes.hunter.color = Art.hex("#AAD372") -- couleur de classe du jeu (quêtes de classe)
 Art.classes.hunter.resource = { tga = "Ability_Hunter_FerociousInspiration",
   icon = "Interface\\Icons\\ability_hunter_ferociousinspiration", color = "attackText" }
 

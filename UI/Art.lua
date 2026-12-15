@@ -394,7 +394,7 @@ Art.rarity = {
 -- Couleur du nom en infobulle (codes de WoW).
 Art.rarityText = {
   basic = { 0.8, 0.8, 0.8 }, common = { 1, 1, 1 }, uncommon = { 0.12, 1, 0 }, rare = { 0.2, 0.55, 1 },
-  epic = { 0.64, 0.21, 0.93 }, boss = { 1, 0.5, 0.1 },
+  epic = { 0.64, 0.21, 0.93 }, boss = { 1, 0.5, 0.1 }, legendary = { 1, 0.5, 0 },
 }
 
 -- Voies : couleur du cercle du médaillon, de la ligne de type, nom affiché.
@@ -487,7 +487,8 @@ Art.keystone = { icon = "Interface\\Icons\\inv_relics_hourglass", tga = "INV_Rel
 -- Une classe ajoute son entrée depuis UI/Art/<classe>.lua (Art.classes.<id> = { … }).
 Art.classes = {
   priest = { icon = 626004, tga = "ClassIcon_Priest", wow = "PRIEST", -- classicon_priest
-    resource = { icon = 136223, tga = "Spell_Shadow_Twilight", color = "watchText" } }, -- spell_shadow_twilight
+    resource = { icon = 136223, tga = "Spell_Shadow_Twilight", color = "watchText" }, -- spell_shadow_twilight
+    color = { 1, 1, 1 } },
 }
 
 -- Affichage propre d'une classe dans la zone libre du combat (UI/CombatView.lua) :
@@ -497,6 +498,24 @@ ns.ClassViews = ns.ClassViews or {}
 -- Entrée d'art d'une classe (repli : Priest) et de sa ressource.
 function Art.class(id)
   return Art.classes[id] or Art.classes.priest
+end
+
+-- Couleur de classe du jeu (`color` de l'entrée de la classe ; quêtes de classe : case de la carte, rencontre, feu
+-- de camp) ; `ink` = encre du titre sur le parchemin (sinon la couleur assombrie) ; `tint(k)` = couleur éclaircie
+-- de k, bornée à 1 (anneaux désaturés puis teintés).
+function Art.classColor(id)
+  local e = Art.classes[id]
+  return (e and e.color) or { 1, 1, 1 }
+end
+function Art.classInk(id)
+  local e = Art.classes[id]
+  if e and e.ink then return e.ink end
+  local c = Art.classColor(id)
+  return { c[1] * 0.55, c[2] * 0.55, c[3] * 0.55 }
+end
+function Art.classTint(id, k)
+  local c = Art.classColor(id)
+  return { math.min(1, c[1] * k), math.min(1, c[2] * k), math.min(1, c[3] * k) }
 end
 function Art.classResource(id)
   local e = Art.classes[id]
@@ -610,6 +629,7 @@ Art.ui.mapBoss.westfall = Art.enemies.vancleef.icon
 function Art.cardBody(id, d)
   local e = Art.cards[id]
   if e and e.body then return e.body end
+  if d.rarity == "legendary" then return "legendary" end -- corps orangé (maquette legendaire-B2b)
   if d.neutral and not d.class then return "ivory" end
   if d.school == "shadow" then return "violet" end
   local first = d.effects and d.effects[1]
@@ -631,7 +651,7 @@ end
 -- Liseré d'une case de bibelot selon sa rareté.
 Art.rarityRim = {
   basic = { 1, 1, 1 }, common = { 1, 1, 1 }, uncommon = { 0.55, 1, 0.55 }, rare = { 0.6, 0.8, 1 },
-  epic = { 0.85, 0.6, 1 }, boss = { 1, 0.7, 0.35 },
+  epic = { 0.85, 0.6, 1 }, boss = { 1, 0.7, 0.35 }, legendary = { 1, 0.62, 0.2 },
 }
 
 -- Gemme de rareté (aucune pour une carte de base ou commune).

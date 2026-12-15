@@ -1925,7 +1925,8 @@ function W.fillCardTooltip(tt, id, up, extra)
   if shown.spend then wrap(tt, W.SPEND_HINT, 0.85, 0.85, 0.85) end
   -- épique : une seule par expédition ; cartes qu'elle transforme tant qu'elle est dans le deck ; variante :
   -- la carte d'origine
-  if shown.rarity == "epic" then
+  -- (épique temporaire : ni comptée ni remplacée, sa plaque « Single use » dit la règle)
+  if shown.rarity == "epic" and not shown.temporary then
     wrap(tt, W.epicHint(), 0.85, 0.85, 0.85)
     for _, l in ipairs(W.transformLines(shown)) do wrap(tt, l, 0.85, 0.85, 0.85) end
   end
@@ -1963,6 +1964,13 @@ function W.fillItemTooltip(tt, kind, id, extra)
     local p = ns.Potions[id]
     tt:AddLine(p and p.name or tostring(id), 0.5, 1, 0.5)
     if p and p.text then wrap(tt, p.text) end
+  elseif kind == "card" then
+    -- carte remise par une réponse (objet d'une quête de classe) : nom et texte, rien de plus
+    local d = ns.Cards[id]
+    if not d then return end
+    local rc = Art.rarityText[d.rarity] or Art.rarityText.common
+    tt:AddLine(d.name, rc[1], rc[2], rc[3])
+    for _, l in ipairs(W.cardTextLines(d)) do wrap(tt, l) end
   elseif kind == "affix" then
     local a = ns.Affixes and ns.Affixes[id]
     gold(tt, a and a.name or tostring(id))
@@ -1984,8 +1992,30 @@ function W.fillItemTooltip(tt, kind, id, extra)
   if extra and extra.price then tt:AddLine(extra.price .. "g", 1, 0.82, 0) end
 end
 
+-- État d'un bibelot à états (entrée d'art `stages` : objet d'une quête de classe à paliers, docs/quetes.md) : rang
+-- 1..#stages lu sur la quête de l'expédition en cours (ns.Quest.view : stage 0..n ; quête résolue : le dernier),
+-- 1 hors expédition ou si le bibelot n'est pas l'objet de la quête.
+function W.relicStage(id)
+  local e = Art.relics[id]
+  local stages = e and e.stages
+  if not stages then return nil end
+  local Ctl, Q = ns.Controller, ns.Quest
+  local exp = Ctl and Ctl.exp and Ctl.exp()
+  local v = exp and Q and Q.view and Q.view(exp)
+  local k = 1
+  if v and v.item and v.item.relic == id then
+    k = (v.status == "done" and #stages) or ((v.stage or 0) + 1)
+  end
+  return math.max(1, math.min(#stages, k))
+end
+
 function W.itemEntry(kind, id)
-  if kind == "relic" then return Art.relic(id) end
+  if kind == "relic" then
+    local k = W.relicStage(id)
+    if k then return Art.relics[id].stages[k] end
+    return Art.relic(id)
+  end
+  if kind == "card" then return W.cardArt(id) end
   if kind == "potion" then return Art.potion(id) end
   if kind == "affix" then return Art.affixes[id] end
   if kind == "gold" then return Art.ui.gold end
@@ -2038,8 +2068,13 @@ function W.iconButton(parent, size, shape)
     self.info.kind = kind or self.info.kind
     self.info.id = id
     if kind and (id or kind == "gold" or kind == "keystone") then
-      W.setIcon(self.icon, W.itemEntry(kind, id), kind .. ":" .. tostring(id))
-      self.icon:SetDesaturated(false)
+      local e = W.itemEntry(kind, id)
+      W.setIcon(self.icon, e, kind .. ":" .. tostring(id))
+      -- état éteint d'un bibelot à états (e.grey : clarté) : icône grisée et assombrie
+      local grey = e and e.grey
+      self.icon:SetDesaturated(grey and true or false)
+      local k = grey or 1
+      self.icon:SetVertexColor(k, k, k, 1)
       self.icon:Show()
       local rim = Art.rim.silver
       if kind == "relic" then
@@ -2549,7 +2584,7 @@ W.EPIC_LINES = 2
 W.EPIC_FLOOR = 8.5
 -- Lignes au plus du texte d'une carte (nil : celles que la zone contient).
 function W.cardMaxLines(d)
-  if d and d.rarity == "epic" then return W.EPIC_LINES end
+  if d and d.rarity == "epic" and not d.temporary then return W.EPIC_LINES end
   return nil
 end
 -- Position verticale du bloc (retour en jeu du 12/11/2026, Frostbolt : « le texte est remonté, il ne
@@ -3628,6 +3663,22 @@ function W.card(parent)
     b.payText:Hide()
     b.payDrop[#b.payDrop + 1] = b.payText
   end
+  -- objet de quête (Card.isQuestItem) : pastille « ! » jaune à la place de la gemme de rareté (maquette carte-quete-B :
+  -- anneau ambre, disque sombre, point d'exclamation des objets de quête du jeu), régions du visuel, cachées sinon
+  do
+    local S, at = W.QUEST_BADGE, { 0.5 * CW, -0.69 * CW }
+    local edge = W.disc(face, "ARTWORK", 4, W.QUEST_BADGE_EDGE, 1)
+    edge:SetSize(S, S)
+    edge:SetPoint("CENTER", org, "TOPLEFT", at[1], at[2])
+    local disc = W.disc(face, "ARTWORK", 5, W.QUEST_BADGE_FILL, 1)
+    disc:SetSize(S - 4, S - 4)
+    disc:SetPoint("CENTER", org, "TOPLEFT", at[1], at[2])
+    local bang = W.label(face, "heavy", 17, W.QUEST_COLOR, "OVERLAY")
+    bang:SetPoint("CENTER", org, "TOPLEFT", at[1], at[2] + 1)
+    bang:SetText("!")
+    b.questBadge = { edge, disc, bang }
+    for _, t in ipairs(b.questBadge) do t:Hide() end
+  end
 
   -- textes
   b.name = W.label(face, "bold", 10, C.text, "OVERLAY")
@@ -3675,7 +3726,9 @@ function W.card(parent)
     local showUp = shown > 0
     local d = Card.defById(id, shown)
     local base = (shown > lv and lv > 0) and Card.defById(id, lv) or (showUp and ns.Cards[id] or nil)
-    local dim = opts.playable == false
+    -- objet de quête : injouable mais jamais grisé comme une malédiction (ce n'est pas un poids mort)
+    local quest = Card.isQuestItem(d)
+    local dim = opts.playable == false and not quest
     -- paliers interdits par le garde-fou (W.checkCardTexts) : propres à une carte
     local capFor = id .. Card.suffix(shown)
     if self.textCapFor ~= capFor then self.textCap, self.textCapFor = nil, capFor end
@@ -3719,8 +3772,9 @@ function W.card(parent)
     end
     -- liseré tenu : Instant (bleu) ou choix de la carte gardée en fin de tour (or)
     -- liseré d'une zone (opts.markRim : carte que vise un Hex), après les deux autres
+    -- objet de quête : liseré jaune tenu (en dernier)
     local rim = opts.keepPick and W.KEEP_RIM_COLOR or (opts.instant and not dim and W.INSTANT_RIM_COLOR)
-      or opts.markRim or nil
+      or opts.markRim or (quest and W.QUEST_COLOR) or nil
     if rim then
       self.rim:SetVertexColor(rim[1], rim[2], rim[3], 1)
       self.rim:SetAlpha(rim[4] or 1)
@@ -3728,7 +3782,10 @@ function W.card(parent)
     else
       self.rim:Hide()
     end
-    self.rimKind = rim and (opts.keepPick and "keep" or ((opts.instant and not dim) and "instant") or "mark") or nil
+    self.rimKind = rim and (opts.keepPick and "keep" or ((opts.instant and not dim) and "instant")
+      or (opts.markRim and "mark") or "quest") or nil
+    for _, t in ipairs(self.questBadge) do t:SetShown(quest) end
+    self.isQuest = quest
     if opts.markIcon then
       W.setIcon(self.markIcon, opts.markIcon, "mark:" .. tostring(opts.markKey or id))
       self.markIcon:Show()
@@ -3756,16 +3813,32 @@ function W.card(parent)
       self.plate:Hide()
       self.plateText:Hide()
     end
-    -- carte épique : ruban et languette de coût violets (Media/card_*_epic.tga), aura violette tenue
-    local epic = d.rarity == "epic"
-    if self.isEpic ~= epic then
+    -- plaque : « Quest » en jaune (objet de quête), « Legendary » en orange clair, sinon le blanc des mots-clés
+    local frame = (d.rarity == "legendary" and "legendary") or (d.rarity == "epic" and "epic") or nil
+    local pc = quest and W.QUEST_COLOR or (frame == "legendary" and W.LEGENDARY_TEXT) or C.text
+    self.plateText:SetTextColor(pc[1], pc[2], pc[3])
+    -- carte épique : ruban et languette de coût violets (Media/card_*_epic.tga), aura violette tenue ; légendaire :
+    -- mêmes pièces en orange (Media/card_*_legendary.tga, corps orangé : Art.cardBody), aura orange, « Legendary » sur
+    -- la languette (maquette legendaire-B2b) ; épique temporaire : cadre violet, mais un coût (elle se joue)
+    local epic = frame == "epic"
+    local rule = frame == "legendary" or (epic and not d.temporary)
+    if self.frameKind ~= frame then
+      self.frameKind = frame
       self.isEpic = epic
-      W.setSkin(self.ribbon, epic and "card_ribbon_epic" or "card_ribbon")
-      W.setSkin(self.costTab, epic and "card_cost_epic" or "card_cost")
-      if epic then self.epicGlow:Show() else self.epicGlow:Hide() end
+      W.setSkin(self.ribbon, frame and ("card_ribbon_" .. frame) or "card_ribbon")
+      W.setSkin(self.costTab, frame and ("card_cost_" .. frame) or "card_cost")
+      local leg = frame == "legendary"
+      local gc = leg and W.LEGENDARY_COLOR or W.EPIC_COLOR
+      self.epicGlow:SetVertexColor(gc[1], gc[2], gc[3], 1)
+      self.epicGlow:SetAlpha(leg and W.LEGENDARY_GLOW_ALPHA or W.EPIC_GLOW_ALPHA)
+      if frame then self.epicGlow:Show() else self.epicGlow:Hide() end
+      local mc = leg and W.LEGENDARY_MARK_COLOR or W.EPIC_MARK_COLOR
+      self.epicMark:SetText(leg and "Legendary" or "Epic")
+      W.setSize(self.epicMark, leg and 8 or 10)
+      self.epicMark:SetTextColor(mc[1], mc[2], mc[3])
     end
     -- gemme de rareté
-    local gem = Art.gems[d.rarity or ""]
+    local gem = not quest and Art.gems[d.rarity or ""]
     if gem then
       W.setSkin(self.gem, "gem_" .. gem)
       place(self.gem, self.bg, SC.gems[gem])
@@ -3782,7 +3855,7 @@ function W.card(parent)
     else
       for _, t in ipairs(self.payDrop) do t:Hide() end
     end
-    -- coût ; épique : sans coût, languette violette marquée « Epic »
+    -- coût ; épique (règle en jeu) : sans coût, languette violette marquée « Epic » ; légendaire : « Legendary »
     local cost = opts.cost or d.cost
     self.cost:SetText(tostring(cost))
     -- palier amélioré (aperçu compris) qui coûte moins que la carte de base : chiffre du coût en vert (vert
@@ -3791,7 +3864,7 @@ function W.card(parent)
     local cc = (showUp and raw and type(raw.cost) == "number" and type(d.cost) == "number" and d.cost < raw.cost
       and cost == d.cost) and C.upGreen or C.costText
     self.cost:SetTextColor(cc[1], cc[2], cc[3])
-    if epic then
+    if rule then
       self.cost:Hide()
       self.costTab:Show()
       self.epicMark:Show()
@@ -3933,6 +4006,66 @@ function W.epicHint()
   return ("Up to %d epic cards per expedition: past that, a new one replaces the oldest."):format(m)
 end
 W.EPIC_MARK_COLOR = { 0.95, 0.88, 1 } -- « Epic » sur la languette violette (à la place du coût)
+-- Cartes légendaires (docs/quetes.md ; maquette legendaire-B2b du 15/12/2026) : orange des objets légendaires du jeu
+-- (#ff8000), aura plus tenue que l'épique ; « Legendary » sur la languette (blanc chaud) et sur la plaque (orange clair).
+W.LEGENDARY_COLOR = { 1, 0.5, 0 }
+W.LEGENDARY_TEXT = { 1, 0.70, 0.30 }
+W.LEGENDARY_MARK_COLOR = { 1, 0.95, 0.85 }
+W.LEGENDARY_GLOW_ALPHA = 0.85
+-- Objets de quête (maquette carte-quete-B) : jaune des objets de quête du jeu, liseré tenu, pastille « ! » (diamètre,
+-- anneau ambre, disque sombre) ; identique pour toutes les classes.
+W.QUEST_COLOR = { 1, 0.82, 0 }
+W.QUEST_BADGE = 22
+W.QUEST_BADGE_EDGE = { 0.45, 0.32, 0.02 }
+W.QUEST_BADGE_FILL = { 0.12, 0.08, 0.03 }
+-- Quête de classe (case de la carte, rencontre, feu de camp) : sceau de classe (médaillon à l'icône de la classe,
+-- anneau teinté de la couleur de classe éclaircie, halo de la couleur de classe), halo de la couleur de classe
+-- autour du cadre (deux couches de nine_glow). Aucun texte.
+W.SEAL_RING_K = 1.3
+
+-- Sceau de quête de classe sur `parent` (cadre propre, au-dessus de son hôte) : médaillon de `size` et son halo,
+-- caché ; seal:SetClass(classe) le peint et le montre.
+function W.classSeal(parent, size, level)
+  local f = CreateFrame("Frame", nil, parent)
+  f:SetFrameLevel(level or (parent:GetFrameLevel() + 6))
+  W.medallionOn(f, size)
+  f.halo = W.skin(f, "glow_round", "BACKGROUND", -1)
+  f.halo:SetSize(size * 1.75, size * 1.75)
+  f.halo:SetPoint("CENTER")
+  f.ring:SetDesaturated(true)
+  f.SetClass = function(self, cid)
+    W.setIcon(self.icon, Art.class(cid), "class:" .. tostring(cid))
+    local r, c = Art.classTint(cid, W.SEAL_RING_K), Art.classColor(cid)
+    self.ring:SetVertexColor(r[1], r[2], r[3], 1)
+    self.halo:SetVertexColor(c[1], c[2], c[3], 1)
+    self.cid = cid
+    self:Show()
+  end
+  f:Hide()
+  return f
+end
+
+-- Halo de quête de classe autour d'un cadre (deux couches de nine_glow, sans centre), caché ; g:SetClass(classe).
+-- owner : cadre qui porte les textures (défaut : l'hôte ; un bouton survolable : l'écran, sous le bouton).
+function W.classGlow(host, corner, inset, layer, sub, owner)
+  local g = { layers = {} }
+  for k = 1, 2 do
+    g.layers[k] = W.nine(host, "nine_glow", layer or "BACKGROUND", (sub or -7) + k,
+      { corner = corner, inset = inset, noCenter = true, parent = owner })
+    g.layers[k]:Hide()
+  end
+  g.SetClass = function(self, cid)
+    local c = Art.classColor(cid)
+    for _, l in ipairs(self.layers) do l:SetVertexColor(c[1], c[2], c[3], 1) l:SetAlpha(1) l:Show() end
+    self.cid = cid
+  end
+  g.Hide = function(self)
+    for _, l in ipairs(self.layers) do l:Hide() end
+    self.cid = nil
+  end
+  g.IsShown = function(self) return self.cid ~= nil end
+  return g
+end
 W.INSTANT_COLOR = { 0.45, 0.85, 1 }
 -- chiffre du moment d'une carte en main (W.cardBody, opts.liveText : DoT du Warlock avec ses Soul Shards) : violet
 -- clair, distinct du vert des paliers, de l'or des mots-clés et du bleu d'Instant

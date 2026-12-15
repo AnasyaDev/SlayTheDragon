@@ -1472,6 +1472,13 @@ function V:RenderPlayer(full)
     self.playerHp:Set(p.hp, p.maxHp)
     self.playerBlock:Set(p.block, p.maxHp)
     local list = W.unitStatuses(p)
+    -- légendaire en jeu (c.legendary, une par deck, docs/quetes.md) : avant les épiques, liseré et aura orange
+    local lg = c.legendary
+    if lg and ns.Cards[lg.id] then
+      list[#list + 1] = { icon = W.cardArt(lg.id), text = Card.def(lg).name,
+        rim = Art.rarityRim.legendary or W.LEGENDARY_TEXT, glow = W.LEGENDARY_COLOR, info = { power = lg },
+        key = "legendary:" .. lg.id, legendary = true }
+    end
     -- épiques en jeu (c.epic, puis c.moreEpics : plusieurs par expédition) : les premiers des pouvoirs, un jeton
     -- par épique dans l'ordre du deck, liseré violet, infobulle complète
     local eps = Combat.epicList(c)

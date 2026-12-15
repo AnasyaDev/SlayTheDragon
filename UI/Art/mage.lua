@@ -86,6 +86,7 @@ Art.statusShort.ice_block = "takes no damage from attacks until the next turn."
 
 Art.classes.mage = I("ClassIcon_Mage")
 Art.classes.mage.wow = "MAGE"
+Art.classes.mage.color = Art.hex("#3FC7EB") -- couleur de classe du jeu (quêtes de classe)
 Art.classes.mage.resource = { tga = "Spell_Arcane_Arcane01", icon = "Interface\\Icons\\spell_arcane_arcane01",
   color = "watchText" }
 
