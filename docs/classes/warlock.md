@@ -719,3 +719,22 @@ Toutes tranchées le 14/12/2026 ; aucune question ouverte.
 - Orb of Soran'ruk en bibelot de départ et 70 PV.
 - Soul Shards partagés : Malefic Grasp reste une Surge et dispute les Soul Shards à Siphon Life (§ 1.7, § 2.2).
 - Summon Felhunter n'interrompt plus ; Spell Lock est la seule carte d'Interrupt.
+
+## 14. Quête de classe Affliction (15/12/2026)
+
+Histoire `warlock_affliction`, « The Darkbinder's Pact », Gakin the Darkbinder ; règles, données, API et cas
+tranchés de la légendaire : `docs/quetes.md`. Cartes et bibelot dans `Data/Warlock.lua`, histoire, rencontres et
+ennemi Doomguard dans `Data/Quests.lua`.
+
+| id | Nom | Rôle | Texte |
+| --- | --- | --- | --- |
+| `sealed_grimoire` | Sealed Grimoire | objet du chapitre 1 (Westfall), injouable | Quest. / It opens for a warlock who wins without striking. |
+| `summon_doomguard` | Summon Doomguard | gain du chapitre 1 ; épique **temporaire**, Demon, coût 2, sans amélioration | Demon. / End of turn: deal 15 to all. / Single use. |
+| `hollow_soulstone` | Hollow Soulstone | objet du chapitre 2 (Duskwood), bibelot sans effet | It fills when enemies die slowly. |
+| `major_soulstone` | Major Soulstone | gain du chapitre 2 ; Power rare, coût 1 (+1 : 0 ; +2 : 40 % ; +3 : Innate) | Power. / Last Breath: return to 30% of max HP, +2 mana next turn. |
+| `ritual_candles` | Ritual Candles | objet du chapitre 3 (Swamp of Sorrows), injouable | Quest. / The circle is drawn where a fire already burns, and paid in blood. |
+| `everlasting_affliction` | Everlasting Affliction | légendaire (fin du chapitre 3, voie de départ) | Legendary. / Card damage is applied as DoT instead. |
+
+Major Soulstone porte ce nom parce que `soulstone` (Power de Demonology, « stay at 1 HP, heal 10 ») existe déjà ;
+leurs Last Breath sont distincts (les deux peuvent servir dans le même combat). Démons : le Doomguard frappe
+tous les ennemis en fin de tour comme l'Infernal (`Warlock.DEMONS.doomguard`), dans l'emplacement des démons.

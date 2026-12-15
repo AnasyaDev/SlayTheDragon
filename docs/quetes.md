@@ -46,7 +46,7 @@ dans la main).
   `Meta.expeditionOpts(meta, class, { path = id | "none" })` valide (`nil, "path locked"` si ce n'est pas une
   légendaire de la classe débloquée par le compte) ; `Expedition.new{ path = id }` l'ajoute au deck de départ
   (`exp.path`). `Save.start` garde `path`.
-- Plaque « Legendary » (en-tête, `Core/Language.lua`) : « in play from the start of each combat, one per deck. »
+- Plaque « Legendary » (en-tête, `Core/Language.lua`) : « in play from the start of combat, one per deck. »
 
 ### Épiques temporaires (`temporary = true`)
 
@@ -55,7 +55,7 @@ l'expédition après le combat où elle a été jouée**, gagné ou perdu (`Expe
 `stats.temporaryUsed`). Pas comptée par `epicCount` / `epicIndices` (ni remplacée au plafond), jamais transformée.
 Proposée comme les autres épiques de la classe (chute d'élite, emplacement épique du marchand) une fois débloquée
 (`questUnlock`) ; « une épique déjà obtenue ne retombe pas » (`exp.epicTaken`) vaut aussi pour elle dans
-l'expédition. Plaque « Single use » (en fin de texte).
+l'expédition. Plaque « Single use » (en fin de texte : « lost after the combat it is played in. »).
 
 ### Épiques : plusieurs par deck
 
@@ -137,7 +137,8 @@ légendaire).
 | `Meta.expeditionOpts(meta, class, { path })` | refus `"path locked"` |
 | plaques `legendary`, `questItem`, `temporary` (`Core/Language.lua`) | mots-clés affichés |
 
-Hors de ce socle (piste interface) : la case « Class Quest » sur la carte, la rencontre de Gakin (scène, portrait
+Art minimal posé pour le harnais (`UI/Art/warlock.lua`) : icônes des cartes et du bibelot de quête, personnage
+`Art.npcs.gakin`, modèle `Art.enemies.doomguard`. Hors de ce socle (piste interface) : la case « Class Quest » sur la carte, la rencontre de Gakin (scène, portrait
 `npc = "gakin"`), le suivi de quête (objet, état de la pierre : `stage` 0 vide, 1 à moitié pleine, 2 pleine),
 le choix de la voie au départ, la légendaire en tête de combat, le bilan.
 
@@ -192,6 +193,38 @@ le choix de la voie au départ, la légendaire en tête de combat, le bilan.
   sous `SE.TEMP_PANIC`), trace le cercle si ses PV après le coût restent au-dessus de `SE.QUEST_CIRCLE_HP` des PV
   max. Avec la légendaire, il joue normalement (la conversion est dans le moteur).
 
-## Mesures
+## Mesures (15/12/2026, Warlock, bot `human`, 600 campagnes, clé 0, graine 1)
 
-Voir le compte rendu de la mise en place (section suivante, complétée par les mesures).
+Compte neuf = `zones=0 level=1` ; « réaliste » = compte qui arrive au chapitre : chapitre 2 `zones=1 level=3
+tree=20` (5 points), chapitre 3 `zones=4 level=5 tree=50` (12 points, Specialization Affliction). Prise et
+résolution : sur les 600 expéditions (offerte = 100 %).
+
+| Série | Prise | Résolue | Westfall battue | Stranglethorn battue | Victoires |
+| --- | --- | --- | --- | --- | --- |
+| Référence, compte neuf (`quest=off`) | – | – | 98,8 % | 79,2 % | 1,7 % |
+| Chapitre 1, compte neuf | 83,7 % | 81,3 % | 97,5 % (résolu 99,2 / non 90,2) | 75,3 % | 1,3 % |
+| Chapitre 2, compte neuf (`questdone=1`) | 77,8 % | 65,7 % (à moitié pleine 76,7 %) | 98,7 % | 78,5 % | 2,5 % |
+| Chapitre 3, compte neuf (`questdone=2`) | 54,3 % | 13,0 % | 99,2 % | 81,0 % | 6,0 % |
+| Référence chapitre 2 réaliste | – | – | 99,3 % | 94,3 % | 37,0 % |
+| Chapitre 2 réaliste | 81,3 % | 77,8 % (81,3 %) | 99,3 % | 93,0 % | 42,7 % |
+| Référence chapitre 3 réaliste | – | – | 100 % | 94,2 % (Swamp 66,8 %) | 36,7 % |
+| Chapitre 3 réaliste | 79,5 % | 46,5 % | 100 % | 96,8 % (Swamp 76,8 %) | 53,5 % |
+| Voie Everlasting Affliction, compte neuf | – | – | 100 % | 97,5 % | **23,0 %** |
+| Voie Everlasting Affliction, réaliste ch. 3 | – | – | 100 % | 98,8 % | **72,5 %** |
+| (essai non retenu : DoT converti = moitié, compte neuf / réaliste) | – | – | 99,3 / 100 % | 90,8 / 97,7 % | 7,3 / 47,8 % |
+
+- Chapitre 1 : le grimoire se résout presque toujours (97 % des preneurs) : un Warlock Affliction gagne sans
+  Attack sans effort. Coût visible : Westfall −1,3 point (combat joué sans Attack). Summon Doomguard : 0,8 jouée
+  par expédition, effet sur les victoires dans le bruit.
+- Chapitre 2 : 15 morts par tic de DoT dans la même expédition, atteint par 66 à 78 % des expéditions ; compteur
+  moyen 11 à 12.
+- Chapitre 3 : le combat contre le Doomguard est toujours gagné (279 sur 279, 4,8 tours, 69 PV encaissés,
+  Siphon Life rend presque tout) ; la limite est le feu de camp après les bougies et les PV (`SE.QUEST_CIRCLE_HP`).
+- **Everlasting Affliction est très forte** : un coup de N devient N + (N−1) + … dégâts (DoT décroissant), sans
+  Fel Hide ni Absorb. Voie de départ : victoires ×13 sur un compte neuf, ×2 sur un compte réaliste. Même à moitié
+  du montant, elle reste au-dessus (+11 points). Règle gardée telle que décidée ; leviers possibles : montant
+  converti réduit, conversion limitée aux Attacks, ou DoT converti qui baisse de 2 par tic.
+- Bot : Major Soulstone (Last Breath une fois par combat) était reprise jusqu'à 7 fois par expédition au compte
+  neuf (Stranglethorn −22 points) ; `classDef.bot.unique` (une copie suffit, `Sim/expedition.lua`) et note 5.
+  Soulstone (Demonology) a le même défaut chez le bot (6,4 copies choisies par expédition, référence réaliste),
+  non corrigé ici.
