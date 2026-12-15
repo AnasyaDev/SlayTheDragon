@@ -289,10 +289,11 @@ function C.restore()
   return C.exp() ~= nil
 end
 
--- Démarre une expédition à Westfall (Save.start : clé vérifiée par Meta).
-function C.start(class, key, seed)
+-- Démarre une expédition à Westfall (Save.start : clé et voie vérifiées par Meta). path : légendaire de départ
+-- (id) ou nil / "none" (docs/quetes.md, « Voie de départ »).
+function C.start(class, key, seed, path)
   local db = ns.Persist.db
-  local exp, why = Save.start(db, { seed = seed or C.makeSeed(), class = class, key = key },
+  local exp, why = Save.start(db, { seed = seed or C.makeSeed(), class = class, key = key, path = path },
     { date = C.date(), addon = C.addonVersion() })
   if not exp then return false, why end
   C.ending, C.ended, C.ui.view = nil, nil, nil
@@ -456,9 +457,15 @@ function C.choose(id)
       C.ui.progressTab = arg
     elseif verb == "key" and type(arg) == "number" then
       C.ui.key = arg
+    elseif verb == "legend" and not exp then
+      -- voie de départ de la classe choisie : aucune légendaire ou une légendaire débloquée (mémorisée par classe)
+      local cls = C.startInfo().class
+      if arg ~= "none" and not C.legendaryOpen(cls, arg) then return false, "path" end
+      C.ui.paths = C.ui.paths or {}
+      C.ui.paths[cls] = arg
     elseif verb == "go" then
       local st = C.startInfo()
-      return C.start(st.class, st.key)
+      return C.start(st.class, st.key, nil, st.path)
     else
       return false, "action"
     end
@@ -779,7 +786,21 @@ function C.startInfo()
   local keyMax = Meta.keyMax(db.meta, class)
   local k = C.ui.key
   if not k or k > keyMax or k < 0 then k = keyMax end
-  return { class = class, zone = ns.Zone.FIRST, key = k, keyMax = keyMax, classes = classes }
+  -- voie de départ mémorisée pour cette classe, si elle est encore débloquée (sinon aucune)
+  local path = C.ui.paths and C.ui.paths[class]
+  if path ~= nil and path ~= "none" and not C.legendaryOpen(class, path) then path = nil end
+  return { class = class, zone = ns.Zone.FIRST, key = k, keyMax = keyMax, classes = classes,
+    path = path ~= "none" and path or nil }
+end
+
+-- Légendaire id de la classe, débloquée par le compte (voie de départ possible) ?
+function C.legendaryOpen(class, id)
+  local Q = ns.Quest
+  if not (Q and Q.legendaries) then return false end
+  for _, l in ipairs(Q.legendaries(ns.Persist.db.meta, class)) do
+    if l.id == id then return l.unlocked and true or false end
+  end
+  return false
 end
 
 -- État d'une zone de la campagne pour une classe, prêt à afficher : { status = "won" (boss battu par la classe) |
@@ -845,6 +866,17 @@ local function startStep()
       o.reason = "Defeat " .. boss .. " at +" .. st.keyMax .. " to unlock key +" .. (st.keyMax + 1) .. "."
     end
     opts[#opts + 1] = o
+  end
+  -- voie de départ (docs/quetes.md) : aucune légendaire, puis une par histoire de la classe qui en donne une (les
+  -- spécialisations sans légendaire écrite n'ont pas de case) ; verrouillée : grisée, pas de clic, aucune explication
+  local legends = ns.Quest and ns.Quest.legendaries and ns.Quest.legendaries(db.meta, st.class) or {}
+  if #legends > 0 then
+    opts[#opts + 1] = { id = "legend:none", group = "path", label = "No legendary", selected = st.path == nil }
+    for _, l in ipairs(legends) do
+      local d = ns.Cards[l.id]
+      opts[#opts + 1] = { id = "legend:" .. l.id, group = "path", card = l.id, label = d and d.name or l.id,
+        locked = not l.unlocked or nil, disabled = not l.unlocked or nil, selected = st.path == l.id }
+    end
   end
   opts[#opts + 1] = { id = "go", label = "Start expedition", text = ns.Zone.name(st.zone) }
   -- points de talent à dépenser par la classe choisie : pastille sur « Progress » (onglet Talents)
@@ -1248,7 +1280,7 @@ local function mapStep(exp)
   end
   return { kind = "map", title = X.campaignName(exp) .. " · stage " .. min(exp.floor + 1, floors) .. " of " .. floors,
     text = text, nodes = nodes, options = opts, affixes = exp.affixes, key = exp.key, bossName = bossName, zone = exp.zone,
-    floor = exp.floor, floors = floors }
+    floor = exp.floor, floors = floors, class = exp.class }
 end
 
 local eventResult -- défini plus bas (texte « après coup » d'une rencontre)
@@ -1333,8 +1365,10 @@ local function campfireStep(exp)
     actionOption(avail, { id = "leave", label = "Move on", text = "Without stopping." }),
   }
   -- actions de feu de camp des zones (ns.ZoneRules[id].campfire) : options « campAction:<id> »
+  -- réponse d'une quête de classe (ca.quest, docs/quetes.md) : habillage de quête (questClass : sceau et halo)
   for _, ca in ipairs(X.campActions and X.campActions(exp) or {}) do
-    opts[#opts + 1] = actionOption(avail, { id = "campAction:" .. ca.id, label = ca.label, text = ca.text })
+    opts[#opts + 1] = actionOption(avail, { id = "campAction:" .. ca.id, label = ca.label, text = ca.text,
+      questClass = ca.quest and exp.class or nil })
   end
   return { kind = "campfire", title = "Campfire",
     text = "You have " .. exp.hp .. " of " .. exp.maxHp .. " HP.", options = opts }
@@ -1432,6 +1466,19 @@ eventResult = function(exp)
 end
 C.eventResult = eventResult
 
+-- Objet remis par la réponse « questTake » d'une rencontre de quête (icône dans la case de la réponse, comme les
+-- bibelots) : { kind = "card" | "relic", id } ou nil.
+local function questTakeItem(exp, ch)
+  local takes = false
+  for _, e in ipairs(ch and ch.effects or {}) do if e[1] == "questTake" then takes = true end end
+  local v = takes and ns.Quest.view(exp)
+  local it = v and v.item
+  if not it then return nil end
+  if it.card then return { kind = "card", id = it.card } end
+  if it.relic then return { kind = "relic", id = it.relic } end
+  return nil
+end
+
 local function eventStep(exp)
   local ev = exp.event
   local avail = available(exp)
@@ -1441,8 +1488,11 @@ local function eventStep(exp)
   end
   local def = ns.Events[ev.id]
   -- Champs facultatifs (piste F) : speaker, scene, npc, rarity ; réponses : outcome, hidden.
+  -- rencontre d'une quête de classe (ns.Quest.isQuestEvent) : questClass = classe de l'expédition (habillage : halo et
+  -- sceau de la classe, titre à son encre ; docs/interface.md, « Quêtes de classe et légendaires »)
+  local quest = ns.Quest and ns.Quest.isQuestEvent and ns.Quest.isQuestEvent(ev.id)
   local base = { kind = "event", title = def.name, speaker = def.speaker, scene = def.scene, npc = def.npc,
-    rarity = def.rarity }
+    rarity = def.rarity, questClass = quest and exp.class or nil }
   if ev.chosen then
     base.text = eventResult(exp)
     base.after = true
@@ -1455,6 +1505,7 @@ local function eventStep(exp)
     for _, o in ipairs(X.eventOptions(exp)) do
       local opt = { id = "choose:" .. o.index, label = o.label, text = o.outcome or "", hidden = o.hidden }
       if o.disabled then opt.disabled, opt.reason = true, o.reason or "Unavailable." end
+      if quest then opt.item = questTakeItem(exp, def.choices[o.index]) end
       opts[#opts + 1] = actionOption(avail, opt)
     end
   else
