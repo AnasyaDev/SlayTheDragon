@@ -4074,7 +4074,7 @@ do
     return out
   end
   local PLATE = { "^Cooldown %d+%.$", "^Exhaust%.$", "^Retain%.$", "^Cast%.$", "^Power%.$", "^Trap%.$", "^Epic%.$",
-    "^Demon%.$" }
+    "^Demon%.$", "^Legendary%.$", "^Quest%.$", "^Single use%.$" }
   -- (mots de forme, « Bear. », tolérés en tête du texte : H.formClause)
   local function isPlate(cl)
     for _, p in ipairs(PLATE) do if cl:find(p) then return true end end
@@ -13128,7 +13128,7 @@ do
   local bad = {}
   local n = 0
   for id, d in pairs(ns.Cards) do
-   if not d.classSpell then -- (sort de classe : jamais amélioré, son nom reste celui de la base)
+   if not d.classSpell and not d.noUpgrade then -- (sort de classe, noUpgrade : jamais amélioré, nom de la base)
     local u2, u3 = d.up2, d.up3
     d.up2 = u2 or { text = (d.up and d.up.text or d.text) .. " " }
     d.up3 = u3 or { text = d.up2.text .. " " }

@@ -325,8 +325,7 @@ L.plate("epic", { word = "Epic", head = true, text = "in play from the start of 
 -- Legendary (rareté legendary, docs/quetes.md) : règle en jeu dès le début de chaque combat, une par deck, jamais
 -- retirée ; Quest (objet de quête, questItem) : injouable, porté pour une quête de classe ; Single use (épique
 -- temporaire, temporary) : mot de fin, la carte quitte le deck après le combat où elle a été jouée.
-L.plate("legendary", { word = "Legendary", head = true,
-  text = "in play from the start of each combat, one per deck." })
+L.plate("legendary", { word = "Legendary", head = true, text = "in play from the start of combat, one per deck." })
 L.plate("questItem", { word = "Quest", head = true, text = "can't be played, carried for a class quest." })
 L.plate("power", { word = "Power", head = true, text = "stays active until the end of combat." })
 L.plate("trap", { word = "Trap", head = true, text = "triggers on the next enemy attack." })
@@ -350,7 +349,7 @@ L.plate("retain", { word = "Retain", text = "stays in hand at the end of the tur
 -- Innate (champ innate) : la carte est dans la main de départ de chaque combat, À LA PLACE d'une carte
 -- piochée (la main garde sa taille) ; règle dans Combat.new.
 L.plate("innate", { word = "Innate", text = "starts in the opening hand." })
-L.plate("temporary", { word = "Single use", text = "leaves the deck after the combat it is played in." })
+L.plate("temporary", { word = "Single use", text = "lost after the combat it is played in." })
 
 -- Mot de la plaque d'une carte : « Cooldown 2 », « Trap », « Moonkin »… (nil si la carte n'a pas ce mot).
 function L.plateWord(p, d)

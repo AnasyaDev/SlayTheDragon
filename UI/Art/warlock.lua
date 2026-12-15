@@ -77,6 +77,21 @@ end
 
 Art.classes.warlock = I("ClassIcon_Warlock")
 Art.classes.warlock.wow = "WARLOCK"
+-- Quête de classe Affliction (docs/quetes.md ; socle du 15/12/2026, art minimal en attendant la piste interface).
+-- Icônes déjà dans Media/Icons ; Summon Doomguard et Major Soulstone : icônes provisoires.
+Art.cards.sealed_grimoire        = I("INV_Misc_Book_09")
+Art.cards.ritual_candles         = I("INV_Misc_Candle_02")
+Art.cards.summon_doomguard       = I("Spell_Shadow_RitualOfSacrifice")
+Art.cards.major_soulstone        = I("Spell_Shadow_SoulGem")
+Art.cards.everlasting_affliction = I("Spell_DeathKnight_NecroticPlague")
+Art.relics.hollow_soulstone      = I("INV_Misc_Gem_Amethyst_02")
+-- Gakin the Darkbinder : créature 6122 de la version classique (absente des caches Forever, non vérifiable hors
+-- jeu) ; replis du cache enUS : Maximillian Crowe (906) 3271, Dane Winslow (6373) 5087, Drusilla La Salle (459) 3345
+Art.npcs.gakin = { creature = 6122, display = { 3271, 5087, 3345 },
+  icon = { icon = "Interface\\Icons\\inv_misc_book_09", tga = "INV_Misc_Book_09" } }
+-- Doomguard (chapitre 3) : Doomguard (249236, cache enUS) 4426 ; repli Doomguard Xarkul (267439) 2727
+Art.enemies.doomguard = { creature = 249236, display = { 4426, 2727 }, icon = I("Spell_Shadow_RitualOfSacrifice") }
+
 -- Soul Shard : l'objet Soul Shard de WoW classique
 Art.classes.warlock.resource = { tga = "INV_Misc_Gem_Amethyst_02", icon = "Interface\\Icons\\inv_misc_gem_amethyst_02",
   color = "textSoft" }
