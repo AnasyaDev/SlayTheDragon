@@ -850,7 +850,8 @@ test("rencontres : données complètes (familles, décor, réponses, effets, con
     assert(ev.tier >= 0 and ev.tier <= ns.Zone.count(), id .. " : tier")
     if ev.zone == "westfall" then fam[ev.rarity] = fam[ev.rarity] + 1 end
     if ev.rarity == "common" and ev.tier == 0 then tier0 = tier0 + 1 end
-    if ev.rarity == "story" then assert(ev.once, id .. " : histoire unique") end
+    -- (rencontre de quête de classe : revient tant que le chapitre n'est pas acquis, docs/quetes.md)
+    if ev.rarity == "story" and not ev.quest then assert(ev.once, id .. " : histoire unique") end
     if ev.when then
       withWhen = withWhen + 1
       assert(X.check(newExp(), ev.when) ~= nil)
@@ -1111,6 +1112,11 @@ test("rencontres : PV jamais sous 1 hors combat, PV max cohérents", function()
     for ci = 1, #ev.choices do
       for _, lucky in ipairs({ true, false }) do
         local exp = newExp({ zone = ev.zone }) -- rencontre d'une zone : dans sa zone
+        -- rencontre de quête de classe : la quête de son chapitre, personnage pas encore vu
+        if ev.quest then
+          exp.quest = { story = ev.quest[1], chapter = ev.quest[2], zone = ev.zone, status = "pending", progress = 0,
+            stage = 0 }
+        end
         forceEvent(exp, id)
         exp.hp, exp.maxHp, exp.gold = 1, 6, 500
         exp.unlock.common = ns.Zone.count() -- réponses à carte neutre débloquée (condition « unlocked », hide)
@@ -1348,7 +1354,7 @@ test("sauvegarde v2 -> v4 : Démence du combat en cours devenue ressource de cla
   local v2 = { version = 2, meta = { league = 10, runs = 1, classes = { priest = { rep = 10, runs = 1, wins = 0,
     keyMax = 0, bestKey = -1 } }, flags = {} }, current = cur, journal = {} }
   local db, note = Save.migrate(reload(v2))
-  eq(note, "migrated"); eq(db.version, 9); eq(Save.VERSION, 9); eq(X.VERSION, 9)
+  eq(note, "migrated"); eq(db.version, 10); eq(Save.VERSION, 10); eq(X.VERSION, 9)
   local m = db.current
   assert(m, "expédition gardée")
   eq(m.version, X.VERSION); eq(m.zone, "westfall"); eq(m.combat.player.res, 3); eq(m.combat.player.demence, nil)
@@ -2412,7 +2418,7 @@ do
       journal = { { result = "lost", class = "priest", zone = "westfall", deck = { { id = "smite", up = true },
         { id = "smite", up = false } } }, "bogus" } }
     local db, note = Save.migrate(reload(v6))
-    eq(note, "migrated"); eq(db.version, 9); eq(Save.VERSION, 9); eq(X.VERSION, 9)
+    eq(note, "migrated"); eq(db.version, 10); eq(Save.VERSION, 10); eq(X.VERSION, 9)
     local x = db.current
     assert(x, "expédition gardée")
     eq(x.version, 9)

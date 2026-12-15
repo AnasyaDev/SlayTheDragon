@@ -71,7 +71,8 @@ function Card.defById(id, up)
   if d then return d end
   local base = ns.Cards[id]
   if not base then error("unknown card: " .. tostring(id)) end
-  if base.classSpell then n = 0 end -- (mise en cache sous le palier demandé)
+  -- (sort de classe, ou carte sans palier noUpgrade : objet de quête, légendaire, épique temporaire)
+  if base.classSpell or base.noUpgrade then n = 0 end -- (mise en cache sous le palier demandé)
   d = {}
   for k, v in pairs(base) do
     if k ~= "up" and k ~= "up2" and k ~= "up3" then d[k] = v end
@@ -125,6 +126,38 @@ function Card.isEpic(d)
   return d ~= nil and d.rarity == "epic"
 end
 
+-- Épique temporaire (rarity = "epic", temporary = true : Summon Doomguard, docs/quetes.md) : une carte jouée,
+-- piochée comme les autres, qui quitte le deck à la fin du combat où elle a été jouée (usage unique). Elle reste une
+-- épique pour la rareté (jamais copiée, jamais améliorée au hasard, jamais dans les récompenses ordinaires) mais
+-- n'est pas une règle en jeu (Card.isRuleEpic).
+function Card.isTemporary(d)
+  return d ~= nil and d.temporary == true
+end
+
+-- Épique « règle » : en jeu dès le début de chaque combat (Combat.new : c.epic, c.moreEpics), hors de toute pile.
+function Card.isRuleEpic(d)
+  return d ~= nil and d.rarity == "epic" and not d.temporary
+end
+
+-- Carte légendaire (rarity = "legendary", docs/quetes.md) : règle en jeu dès le début de chaque combat (crochets
+-- deckHooks, comme un passif), une seule par deck, gagnée par la fin d'une histoire de quête de classe et choisie
+-- au départ (option path). Jamais proposée (récompense, marchand, chute), jamais retirée, copiée ni transformée.
+function Card.isLegendary(d)
+  return d ~= nil and d.rarity == "legendary"
+end
+
+-- Objet de quête porté dans le deck (questItem = true : Sealed Grimoire, Ritual Candles) : injouable, jamais
+-- proposé, ni retiré, ni copié, ni amélioré, ni transformé ; pas une Curse.
+function Card.isQuestItem(d)
+  return d ~= nil and d.questItem == true
+end
+
+-- Carte verrouillée dans le deck : ni retirée (marchand, rencontre), ni copiée, ni transformée (légendaire, objet
+-- de quête).
+function Card.locked(d)
+  return Card.isLegendary(d) or Card.isQuestItem(d)
+end
+
 -- Carte collectionnable : proposable en récompense, chez le marchand, en rencontre, montrée par la
 -- progression. Une variante (variant = true : carte transformée par une épique, champ transforms) ne
 -- l'est jamais.
@@ -141,7 +174,7 @@ end
 function Card.transformsOf(deck)
   for i = 1, #deck do
     local base = ns.Cards[deck[i].id]
-    if base and base.rarity == "epic" then
+    if base and base.rarity == "epic" and not base.temporary then
       local d = Card.defById(deck[i].id, math.min(Card.level(deck[i]), Card.tiers(deck[i].id)))
       return d.transforms
     end
@@ -156,7 +189,7 @@ function Card.applyTransforms(deck)
   for i = 1, #deck do
     local card = deck[i]
     local v = map[card.id]
-    local vd = v and ns.Cards[v]
+    local vd = v and not Card.locked(ns.Cards[card.id]) and ns.Cards[v]
     if vd then
       -- la variante garde le palier de l'originale, borné à ses propres paliers écrits
       out[i] = { id = v, up = Card.upValue(math.min(Card.level(card), Card.tiers(v))), from = card.id }
@@ -173,7 +206,7 @@ function Card.pool(class, neutral)
   local list = {}
   for id, d in pairs(ns.Cards) do
     if Card.inClass(d, class, neutral) and d.rarity ~= "basic" and d.rarity ~= "epic" and not d.noReward
-        and not d.variant then
+        and not d.variant and not d.questUnlock and not Card.locked(d) then
       list[#list + 1] = id
     end
   end

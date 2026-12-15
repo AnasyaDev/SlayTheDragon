@@ -311,6 +311,10 @@ end
 -- classe a gagné cette zone à cette clé ou plus ; de classe : niveau de classe (level, absent = 1) ; le
 -- reste (commun, neutre) : palier commun du compte (tier, absent = 0 ; docs/zones.md).
 function X.unlocked(exp, def)
+  -- carte débloquée par une quête de classe (questUnlock = { histoire, chapitre } : chapitre acquis par le compte
+  -- au départ de l'expédition, exp.unlock.quests ; docs/quetes.md)
+  local qu = def.questUnlock
+  if qu then return ((exp.unlock.quests or {})[qu[1]] or 0) >= (qu[2] or 1) end
   local won = exp.unlock.won or {}
   if def.zone then return won[def.zone] ~= nil end
   if type(def.key) == "table" then return (won[def.key.zone] or -1) >= (def.key.level or 1) end
@@ -324,7 +328,7 @@ function X.cardPool(exp, neutral)
   local list = {}
   for id, d in pairs(ns.Cards) do
     if Card.inClass(d, exp.class, neutral) and d.rarity ~= "basic" and d.rarity ~= "epic" and not d.noReward
-        and not d.variant and X.unlocked(exp, d) then
+        and not d.variant and not Card.locked(d) and X.unlocked(exp, d) then
       list[#list + 1] = id
     end
   end
@@ -338,7 +342,7 @@ function X.neutralPool(exp)
   local list = {}
   for id, d in pairs(ns.Cards) do
     if d.class == nil and d.neutral and d.rarity ~= "basic" and d.rarity ~= "epic" and not d.variant
-        and (d.tier or 0) <= commonTier(exp) then
+        and not Card.locked(d) and (d.tier or 0) <= commonTier(exp) then
       list[#list + 1] = id
     end
   end
@@ -350,12 +354,13 @@ end
 -- Cartes épiques
 ---------------------------------------------------------------------------
 
--- Index de la première carte épique du deck (la plus ancienne), ou nil.
+-- Index de la première carte épique du deck (la plus ancienne), ou nil. Épiques « règles » seulement : une
+-- épique temporaire (Card.isTemporary, docs/quetes.md) n'est ni comptée ni remplacée.
 function X.epicIndex(exp)
   local deck = exp.deck
   for i = 1, #deck do
     local d = ns.Cards[deck[i].id]
-    if d and d.rarity == "epic" then return i end
+    if d and d.rarity == "epic" and not d.temporary then return i end
   end
   return nil
 end
@@ -365,7 +370,7 @@ function X.epicIndices(exp)
   local list, deck = {}, exp.deck
   for i = 1, #deck do
     local d = ns.Cards[deck[i].id]
-    if d and d.rarity == "epic" then list[#list + 1] = i end
+    if d and d.rarity == "epic" and not d.temporary then list[#list + 1] = i end
   end
   return list
 end
@@ -375,7 +380,7 @@ function X.epicCount(exp)
   local n, deck = 0, exp.deck
   for i = 1, #deck do
     local d = ns.Cards[deck[i].id]
-    if d and d.rarity == "epic" then n = n + 1 end
+    if d and d.rarity == "epic" and not d.temporary then n = n + 1 end
   end
   return n
 end
@@ -394,10 +399,11 @@ end
 
 -- Épiques proposables : de la classe jouée, débloquées (carte de zone : la classe a gagné la zone), hors
 -- variantes, hors celles du deck et hors celles déjà obtenues dans l'expédition (exp.epicTaken : une épique
--- remplacée ou retirée ne retombe pas). Triées.
+-- remplacée ou retirée ne retombe pas ; une épique temporaire jouée non plus). Triées. Une épique temporaire
+-- (docs/quetes.md) y entre quand le compte l'a débloquée (questUnlock, X.unlocked).
 function X.epicPool(exp)
   local have = {}
-  for _, i in ipairs(X.epicIndices(exp)) do have[exp.deck[i].id] = true end
+  for _, card in ipairs(exp.deck) do have[card.id] = true end
   local taken = exp.epicTaken or {}
   local list = {}
   for id, d in pairs(ns.Cards) do
@@ -604,6 +610,36 @@ function X.addCard(exp, id, up, noCap)
   exp.stats.cardsAdded = exp.stats.cardsAdded + 1
 end
 
+-- Le prochain combat doit-il tenir ses compteurs (c.tally, Combat.new opts.tally) ? Quête de classe en cours
+-- (exp.quest, status active) ou épique temporaire au deck (docs/quetes.md). Sinon, aucun compteur.
+function X.wantsTally(exp)
+  local q = exp.quest
+  if q and q.status == "active" then return true end
+  for i = 1, #exp.deck do
+    local d = ns.Cards[exp.deck[i].id]
+    if d and d.temporary then return true end
+  end
+  return false
+end
+
+-- Épiques temporaires jouées pendant le combat (tally["used:<id>"]) : chacune quitte le deck (la première copie
+-- de cet id), quelle que soit l'issue du combat ; stats.temporaryUsed. Renvoie le nombre de cartes retirées.
+function X.dropUsedTemporary(exp, tally)
+  local n = 0
+  for i = #exp.deck, 1, -1 do
+    local id = exp.deck[i].id
+    local d = ns.Cards[id]
+    local k = "used:" .. id
+    if d and d.temporary and (tally[k] or 0) > 0 then
+      tally[k] = tally[k] - 1
+      table.remove(exp.deck, i)
+      n = n + 1
+    end
+  end
+  if n > 0 then exp.stats.temporaryUsed = (exp.stats.temporaryUsed or 0) + n end
+  return n
+end
+
 -- Une carte du deck peut monter d'un palier : son palier suivant est écrit (Card.tiers) et elle est sous
 -- le palier 3 (docs/ameliorations.md).
 function X.canUpgrade(exp, i)
@@ -681,7 +717,8 @@ end
 --   event = id de rencontre ouverte à l'entrée (la rencontre porte node = true : jamais tirée au hasard),
 --   enter = f(exp, nœud) (à la place d'event : doit poser exp.phase), replaces = { genres remplaçables }
 --   (défaut { "event" }), minFloor (3), maxFloor (Map.FLOORS - 1), chance (1 : probabilité par carte),
---   count (1 : cases au plus par carte) }.
+--   count (1 : cases au plus par carte), manual = true (jamais placée ici : case posée par son module, la case
+--   « quest » des quêtes de classe, Core/Quests.lua) }.
 -- Placées après le tirage de la carte (flux à part, « nodes:<acte> » : la carte d'une zone sans case
 -- nouvelle ne change pas), en remplaçant des nœuds existants ; ordre : par genre trié.
 X.NODE_KINDS = {}
@@ -697,7 +734,9 @@ end
 function X.nodeKindsFor(exp)
   local list = {}
   for kind, def in pairs(X.NODE_KINDS) do
-    if (def.tier or 0) <= commonTier(exp) and (def.zone == nil or def.zone == exp.zone) then list[#list + 1] = kind end
+    if not def.manual and (def.tier or 0) <= commonTier(exp) and (def.zone == nil or def.zone == exp.zone) then
+      list[#list + 1] = kind
+    end
   end
   table.sort(list)
   return list
@@ -737,6 +776,8 @@ local function startAct(exp, act)
   local rng = act <= 1 and exp.rng.map or Rng.stream(exp.seed, "map:" .. tostring(exp.zone))
   exp.map = Map.generate(rng, act)
   placeNodeKinds(exp)
+  -- case de quête de classe (docs/quetes.md) : après les cases de zone, par son propre flux
+  if exp.quest and ns.Quest then ns.Quest.placeNode(exp) end
   exp.node = nil
   exp.path = {} -- nœuds visités dans l'acte, dans l'ordre (chemin parcouru, pour l'affichage)
   exp.floor = 0
@@ -888,6 +929,12 @@ local function endFight(exp)
   -- état d'expédition des talents (« une fois par expédition », Rage gardée) : repris du combat
   if c.tstate then exp.talentState = U.copy(c.tstate) end
   exp.combat, exp.fight = nil, nil
+  -- épiques temporaires jouées : retirées du deck ; quête de classe : conditions lues sur les compteurs du combat
+  -- (c.tally, docs/quetes.md)
+  if c.tally then
+    X.dropUsedTemporary(exp, c.tally)
+    if exp.quest and ns.Quest then ns.Quest.afterFight(exp, c, f) end
+  end
   if c.result == "won" then
     clearNode(exp)
     if f.kind == "elite" then exp.stats.elites = exp.stats.elites + 1 end
@@ -909,7 +956,7 @@ end
 
 -- genre : combat | elite | boss ; pool : groupe de ns.Encounters (sinon déduit) ;
 -- reward : récompense déjà tirée (sinon tirée maintenant) ; extra (rencontres, cases de zone) :
--- { idx = groupe déjà tiré, mods = { st, hpMul } (Combat.new) }. Le combat reçoit la zone et le genre
+-- { idx = groupe déjà tiré, mods = { st, hpMul } (Combat.new), group = liste d'ennemis imposée (pool : son nom) }. Le combat reçoit la zone et le genre
 -- (règles de zone), et exp.nextCombat (effets de départ : boissons du Grim Guzzler), consommé.
 local function startFight(exp, kind, pool, reward, extra)
   local pools = ns.Encounters[actDef(exp).encounters]
@@ -921,9 +968,10 @@ local function startFight(exp, kind, pool, reward, extra)
     end
   end
   if kind == "combat" then exp.combatsInAct = exp.combatsInAct + 1 end
-  local list = pools[pool]
+  -- extra.group : groupe imposé (liste d'ennemis, hors des groupes de la zone : le Doomguard d'une quête de classe)
+  local list = extra and extra.group and { extra.group } or pools[pool]
   local rng = exp.rng.combat
-  local idx = extra and extra.idx
+  local idx = extra and extra.idx or (extra and extra.group and 1)
   if not idx then
     for _ = 1, 5 do
       idx = Rng.int(rng, 1, #list)
@@ -939,7 +987,7 @@ local function startFight(exp, kind, pool, reward, extra)
   local opts = { seed = seed, class = exp.class, hp = exp.hp, maxHp = exp.maxHp, deck = exp.deck,
     encounter = list[idx], relics = exp.relics, potions = U.copy(exp.potions), affixes = exp.affixes,
     stats = exp.combatStats, quiet = exp.quiet, zone = exp.zone, kind = kind,
-    mods = extra and extra.mods or nil, start = exp.nextCombat,
+    mods = extra and extra.mods or nil, start = exp.nextCombat, tally = X.wantsTally(exp) or nil,
     -- talents figés au départ (copies : l'état du combat est sauvegardé dans exp, sans table partagée)
     talents = exp.talents and U.copy(exp.talents) or nil,
     tstate = exp.talents and U.copy(exp.talentState or {}) or nil }
@@ -1337,6 +1385,7 @@ X.EVENT_REASONS = {
   potion = "Requires a potion.",
   relic = "Relic already owned.",
   epic = "An epic card can't be copied.",
+  locked = "This card can't be removed or copied.",
 }
 
 -- Le choix ci de la rencontre est-il possible ? (true | false, raison)
@@ -1534,7 +1583,11 @@ end
 --                  (Meta.unlocks),
 --        flags = { nom = true } (drapeaux de compte, fournis par Meta.newExpedition),
 --        stats (statistiques de combat, simulation), quiet (combat sans journal d'événements),
---        epic = id d'une carte épique ajoutée au deck de départ (simulation)
+--        epic = id d'une carte épique ajoutée au deck de départ (simulation),
+--        path = id de la carte légendaire de la classe choisie au départ (« voie », docs/quetes.md ; nil ou
+--               "none" : aucune ; validée contre le compte par Meta.expeditionOpts),
+--        quest = false : aucune quête de classe dans cette expédition (simulation ; défaut : la quête du compte)
+--        (unlocks.quests = { [histoire] = chapitres acquis } : Meta.unlocks)
 function X.new(opts)
   opts = opts or {}
   local seed = floor(opts.seed or 1)
@@ -1607,6 +1660,18 @@ function X.new(opts)
       exp.stats.cardsAdded = exp.stats.cardsAdded - 1
     end
   end
+  -- voie de départ (docs/quetes.md) : la légendaire choisie entre au deck dès le départ (pas comptée parmi les
+  -- cartes ajoutées) ; quête de classe de l'expédition (exp.quest, une au plus), choisie d'après le compte
+  if opts.path and opts.path ~= "none" then
+    local d = ns.Cards[opts.path]
+    if not (d and d.rarity == "legendary" and d.class == class) then
+      error("not a legendary card of this class: " .. tostring(opts.path))
+    end
+    exp.path = opts.path
+    exp.deck[#exp.deck + 1] = { id = opts.path, up = false }
+  end
+  if type(unlock.quests) == "table" then exp.unlock.quests = U.copyMap(unlock.quests) end
+  if opts.quest ~= false and ns.Quest then ns.Quest.begin(exp) end
   -- bibelot de classe de départ (Battle Standard…) : possédé dès le départ, jamais tiré
   if cdef.startRelic then X.gainRelic(exp, cdef.startRelic) end
   -- toutes les zones (quelle que soit celle jouée) : effets de compte sur la nouvelle expédition
@@ -1788,6 +1853,12 @@ function X.campActions(exp)
       list[#list + 1] = { id = a.id, label = a.label, text = a.text, def = a }
     end
   end
+  -- quête de classe (docs/quetes.md) : réponse du feu de camp d'un chapitre en cours (« Draw the circle »)
+  if exp.quest and ns.Quest then
+    for _, a in ipairs(ns.Quest.campActions(exp)) do
+      list[#list + 1] = { id = a.id, label = a.label, text = a.text, def = a, quest = true }
+    end
+  end
   return list
 end
 
@@ -1858,6 +1929,7 @@ H.merchant = {
     local i = a[2] or 0
     local price = X.removePrice(exp)
     if not exp.deck[i] or #exp.deck <= 1 then return false, "badCard" end
+    if Card.locked(ns.Cards[exp.deck[i].id]) then return false, "locked" end
     if exp.gold < price then return false, "gold" end
     spend(exp, price)
     table.remove(exp.deck, i)
@@ -1907,13 +1979,15 @@ H.select = {
       upgrade(exp, i)
     elseif kind == "remove" then
       if not exp.deck[i] or #exp.deck <= 1 then return false, "badCard" end
+      if Card.locked(ns.Cards[exp.deck[i].id]) then return false, "locked" end
       table.remove(exp.deck, i)
       exp.stats.removed = exp.stats.removed + 1
     elseif kind == "dupe" then
       local card = exp.deck[i]
       if not card then return false, "badCard" end
-      -- une épique ne se copie pas (une seule par expédition)
+      -- une épique ne se copie pas ; une légendaire ou un objet de quête non plus (docs/quetes.md)
       if Card.isEpic(ns.Cards[card.id]) then return false, "epic" end
+      if Card.locked(ns.Cards[card.id]) then return false, "locked" end
       X.addCard(exp, card.id, card.up)
     end
     endSelect(exp)
@@ -2040,7 +2114,9 @@ function X.choices(exp)
       if free and not it.sold and exp.gold >= it.price then add({ "buyPotion", i }) end
     end
     if exp.gold >= X.removePrice(exp) and #exp.deck > 1 then
-      for i = 1, #exp.deck do add({ "remove", i }) end
+      for i = 1, #exp.deck do
+        if not Card.locked(ns.Cards[exp.deck[i].id]) then add({ "remove", i }) end
+      end
     end
     add({ "leave" })
   elseif ph == "event" then
@@ -2055,8 +2131,11 @@ function X.choices(exp)
   elseif ph == "select" then
     local kind = exp.select.kind
     for i = 1, #exp.deck do
+      local d = ns.Cards[exp.deck[i].id]
       if (kind ~= "upgrade" or X.canUpgrade(exp, i))
-          and not (kind == "dupe" and Card.isEpic(ns.Cards[exp.deck[i].id])) then add({ "select", i }) end
+          and not (kind == "dupe" and Card.isEpic(d)) and not (kind ~= "upgrade" and Card.locked(d)) then
+        add({ "select", i })
+      end
     end
     add({ "skipSelect" })
   elseif ph == "transit" then
@@ -2103,5 +2182,6 @@ function X.summary(exp)
     beaten = U.copyArr(exp.beaten or {}),
     hp = exp.hp, maxHp = exp.maxHp, gold = exp.gold, goldEarned = s.goldEarned,
     deck = U.copy(exp.deck), relics = U.copyArr(exp.relics), killedBy = exp.killedBy,
+    path = exp.path, quest = exp.quest and U.copy(exp.quest) or nil,
   }
 end

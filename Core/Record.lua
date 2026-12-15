@@ -7,7 +7,7 @@
 -- db.records = { rec, … } (au plus Record.MAX, l'expédition en cours comprise, la plus ancienne retirée) :
 --   rec = { fmt, addon (version de l'addon, fournie par l'interface), date (début, fournie par l'interface),
 --           ev (Expedition.VERSION), live (true tant que c'est db.current), seed, class, key,
---           start = { options de Expedition.new : seed, class, zone, key, unlocks, flags },
+--           start = { options de Expedition.new : seed, class, zone, key, unlocks, flags, path, quest },
 --           a = { actions encodées }, cp = { points de contrôle }, result, ended (date de fin) }
 -- Action encodée : chaîne « verbe arg arg » (nil = « _ »), préfixe « ! » si Expedition.act l'a refusée ; une
 -- action qui ne s'écrit pas ainsi (chaîne avec espace…) est gardée telle quelle (copie de la table).
@@ -123,7 +123,7 @@ function R.begin(db, exp, xopts, info)
   while #list >= R.MAX do table.remove(list, 1) end
   info = info or {}
   local start = {}
-  for _, k in ipairs({ "seed", "class", "zone", "lastZone", "key", "unlocks", "flags", "epic" }) do
+  for _, k in ipairs({ "seed", "class", "zone", "lastZone", "key", "unlocks", "flags", "epic", "path", "quest" }) do
     if xopts[k] ~= nil then start[k] = U.copy(xopts[k]) end
   end
   local rec = { fmt = R.FORMAT, addon = info.addon, date = info.date, ev = ns.Expedition.VERSION, live = true,

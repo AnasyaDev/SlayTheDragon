@@ -24,7 +24,9 @@ ns.Save = Save
 -- ne change pas de version (exp.unlock.level reste un palier de contenu, exp.unlock.talents absent = aucun talent).
 -- 9 : enregistrement rejouable des expéditions (db.records, Core/Record.lua ; docs/expedition.md, « Enregistrement
 -- des parties ») ; une expédition en cours d'avant la v9 n'a pas d'enregistrement (rien n'est reconstitué).
-Save.VERSION = 9
+-- 10 : quêtes de classe (meta.quests = { [histoire] = chapitres acquis }, vide au départ ; docs/quetes.md) ; une
+-- expédition en cours d'avant la v10 n'a pas de quête (exp.quest absent) et ne change pas de version.
+Save.VERSION = 10
 
 function Save.new()
   return { version = Save.VERSION, meta = ns.Meta.new(), current = nil, journal = {}, quarantine = {}, records = {} }
@@ -79,6 +81,12 @@ function Save.normalize(db)
         end
       end
     end
+  end
+  -- Quêtes de classe (v10) : chapitres acquis, entiers positifs par histoire (clé chaîne) ; jamais retirés.
+  if type(m.quests) ~= "table" then m.quests = {} end
+  for id, n in pairs(m.quests) do
+    n = tonumber(n)
+    m.quests[id] = (type(id) == "string" and n and n >= 1) and math.floor(n) or nil
   end
   -- Drapeaux de compte : on ne garde que les entrées vraies, on n'en retire jamais une.
   if type(m.flags) ~= "table" then m.flags = {} end
@@ -213,6 +221,9 @@ end
 
 -- 8 -> 9 : enregistrements rejouables (db.records, vide au départ ; normalize le crée).
 Save.MIGRATIONS[8] = Save.normalize
+
+-- 9 -> 10 : quêtes de classe (meta.quests, vide au départ ; normalize le crée). La v0.3.0 publiée est en v9.
+Save.MIGRATIONS[9] = Save.normalize
 
 -- Migrations de l'état d'une expédition en cours : EXP_MIGRATIONS[v](exp, db) de v à v + 1.
 Save.EXP_MIGRATIONS = {}
@@ -453,6 +464,13 @@ function Save.validate(db)
       end
     end
     if type(m.flags) ~= "table" then err("meta.flags") end
+    if type(m.quests) ~= "table" then
+      err("meta.quests")
+    else
+      for id, n in pairs(m.quests) do
+        if type(id) ~= "string" or type(n) ~= "number" then err("meta.quests." .. tostring(id)) end
+      end
+    end
   end
   if type(db.journal) ~= "table" then err("journal") end
   if type(db.records) ~= "table" then
@@ -478,7 +496,7 @@ end
 -- Cycle de vie d'une expédition
 ---------------------------------------------------------------------------
 
--- Démarre une expédition à Westfall (opts : seed, class, key) et ouvre son enregistrement (Core/Record.lua ;
+-- Démarre une expédition à Westfall (opts : seed, class, key, path = légendaire de départ) et ouvre son enregistrement (Core/Record.lua ;
 -- info = { date, addon } fournis par l'interface). Renvoie exp ou nil, raison.
 function Save.start(db, opts, info)
   if db.current then return nil, "running" end
@@ -486,7 +504,7 @@ function Save.start(db, opts, info)
   if not xopts then return nil, why end
   -- options gardées avant Expedition.new (copie : meta.flags est la table vivante du compte)
   local kept = { seed = xopts.seed, class = xopts.class, zone = xopts.zone, key = xopts.key,
-    unlocks = U.copy(xopts.unlocks), flags = U.copy(xopts.flags) }
+    unlocks = U.copy(xopts.unlocks), flags = U.copy(xopts.flags), path = xopts.path }
   local exp = ns.Expedition.new(xopts)
   db.current = exp
   ns.Record.begin(db, exp, kept, info)

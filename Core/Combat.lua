@@ -975,6 +975,11 @@ function Combat.kill(c, unit)
   -- info : effet en cours (c.fxId : deux morts du même numéro = « en même temps »), genre de l'effet,
   -- source du coup (kind, single)
   local kind = c.hitKind or (c.cardCtx and (c.cardCtx.cast and "cast" or "card")) or c.fxKind or "other"
+  local ta = c.tally
+  if ta then
+    ta.kills = (ta.kills or 0) + 1
+    if kind == "dot" then ta.dotKills = (ta.dotKills or 0) + 1 end
+  end
   Combat.fire(c, "onEnemyDeath", unit, { effect = c.fxId, fx = c.fxKind, kind = kind,
     single = not (c.hitKind and c.hitAll), minion = unit.minion or false })
   checkVictory(c)
@@ -1960,6 +1965,12 @@ playBody = function(c, idx, tIdx, opts)
   tu.played = tu.played + 1
   tu.byType[d.type or "skill"] = (tu.byType[d.type or "skill"] or 0) + 1
   if d.school then tu.bySchool[d.school] = (tu.bySchool[d.school] or 0) + 1 end
+  local ta = c.tally
+  if ta then
+    local k = "type:" .. (d.type or "skill")
+    ta[k] = (ta[k] or 0) + 1
+    if d.temporary then ta["used:" .. inst.id] = (ta["used:" .. inst.id] or 0) + 1 end
+  end
   Combat.fire(c, "onCardCommitted", inst, d, target)
   if c.result then return true end
   -- Trap lancée (crochet « trapLaunch ») : déclenchée tout de suite sur la cible choisie
@@ -2566,6 +2577,10 @@ function Combat.new(opts)
     charges = U.copyMap(opts.charges or {}),
     talents = opts.talents, tstate = opts.talents and (opts.tstate or {}) or nil,
     stats = opts.stats and Combat.newStats() or nil,
+    -- compteurs du combat lus par l'expédition (opts.tally : quête de classe active, épique temporaire au deck ;
+    -- docs/quetes.md) : « type:<type> » cartes jouées par type, « used:<id> » épiques temporaires jouées, kills
+    -- (ennemis tués), dotKills (tués par un tic de DoT). Absent sans opts.tally (aucun coût).
+    tally = opts.tally and {} or nil,
   }
   local potions = opts.potions or {}
   -- emplacements : 3, ou plus si l'expédition en a gagné (Herb Pouch : #exp.potions)
@@ -2581,8 +2596,13 @@ function Combat.new(opts)
     -- épiques (docs/expedition.md, « Cartes épiques ») : règles en jeu dès le début du combat, dans AUCUNE
     -- pile (c.epic = { id, up, uid } pour la première du deck, c.moreEpics = les suivantes, dans l'ordre) ;
     -- leurs crochets (deckHooks, hooks) passent après bibelots et affixes
-    local epic = d.rarity == "epic" and { id = inst.id, up = inst.up, uid = inst.uid } or nil
-    if not epic then
+    -- (épique temporaire, temporary = true : une carte piochée et jouée, docs/quetes.md ; légendaire : règle hors
+    -- de toute pile, ses crochets deckHooks parmi les passifs ci-dessous)
+    local epic = d.rarity == "epic" and not d.temporary and { id = inst.id, up = inst.up, uid = inst.uid } or nil
+    local legendary = d.rarity == "legendary"
+    if legendary then
+      c.legendary = c.legendary or { id = inst.id, up = inst.up, uid = inst.uid }
+    elseif not epic then
       c.draw[#c.draw + 1] = inst
     elseif not c.epic then
       c.epic = epic
@@ -2718,6 +2738,7 @@ function Combat.clone(c)
     hand = copyArr(c.hand), draw = copyArr(c.draw), discard = copyArr(c.discard), exhaust = copyArr(c.exhaust),
     traps = copyArr(c.traps or {}),
     passives = c.passives and copyArr(c.passives) or nil,
+    tally = c.tally and copyMap(c.tally) or nil,
     cooldown = cds, enemies = es,
     -- partagés (listes figées, instances) ou nombres et chaînes
     seed = c.seed, round = c.round, phase = c.phase, step = c.step, result = c.result, class = c.class,

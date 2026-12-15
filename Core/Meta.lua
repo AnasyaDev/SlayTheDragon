@@ -82,7 +82,7 @@ end
 
 -- Contenu d'une classe : { cards = { ids }, relics = { ids } } (cartes de départ comprises), triés par
 -- palier, rareté, coût puis nom ; level = n : seulement ce qui se débloque au palier de contenu n (1 à 7).
-local RARITY_ORDER = { basic = 0, common = 1, uncommon = 2, rare = 3, epic = 4, boss = 5 }
+local RARITY_ORDER = { basic = 0, common = 1, uncommon = 2, rare = 3, epic = 4, legendary = 4.5, boss = 5 }
 Meta.RARITY_ORDER = RARITY_ORDER
 local function contentSort(reg)
   return function(a, b)
@@ -97,17 +97,24 @@ local function contentSort(reg)
   end
 end
 
--- Cartes de zone (champ zone) et bibelots de clé (champ key) : hors de la grille des niveaux.
+-- Cartes de zone (champ zone) et bibelots de clé (champ key) : hors de la grille des niveaux. Hors de la grille
+-- aussi : le contenu des quêtes de classe (objets de quête, cartes questUnlock, légendaires : docs/quetes.md,
+-- ns.Quest.unlockedCards, ns.Quest.legendaries).
+local function questContent(d)
+  return d.questItem or d.questUnlock or d.rarity == "legendary"
+end
 function Meta.classContent(class, level)
   local cards, relics = {}, {}
   for id, d in pairs(ns.Cards) do
-    if d.class == class and not d.zone and not d.variant and not d.classSpell
+    if d.class == class and not d.zone and not d.variant and not d.classSpell and not questContent(d)
         and (not level or Meta.unlockLevel(d) == level) then
       cards[#cards + 1] = id
     end
   end
   for id, r in pairs(ns.Relics) do
-    if r.class == class and not r.key and (not level or Meta.unlockLevel(r) == level) then relics[#relics + 1] = id end
+    if r.class == class and not r.key and not questContent(r) and (not level or Meta.unlockLevel(r) == level) then
+      relics[#relics + 1] = id
+    end
   end
   table.sort(cards, contentSort(ns.Cards))
   table.sort(relics, contentSort(ns.Relics))
@@ -228,8 +235,9 @@ end
 -- flags : drapeaux de compte { nom = true } posés par les rencontres (rencontres à histoire
 -- vues une fois, suites débloquées). Reportés en fin d'expédition (Meta.record), jamais retirés.
 -- zones : zones gagnées par le compte (toutes classes) : elles débloquent le commun (Meta.commonTier).
+-- quests : chapitres de quête de classe acquis { [histoire] = n } (docs/quetes.md ; jamais en baisse).
 function Meta.new()
-  return { runs = 0, zones = {}, classes = {}, flags = {} }
+  return { runs = 0, zones = {}, classes = {}, flags = {}, quests = {} }
 end
 
 function Meta.hasFlag(meta, name)
@@ -350,8 +358,13 @@ function Meta.unlocks(meta, class)
   for id, r in pairs(cs and type(cs.talents) == "table" and cs.talents or {}) do
     if type(r) == "number" and r > 0 then talents[id] = r end
   end
+  -- chapitres de quête acquis (toutes histoires : la quête de l'expédition est choisie par ns.Quest.pick)
+  local quests = {}
+  for id, n in pairs(type(meta.quests) == "table" and meta.quests or {}) do
+    if type(n) == "number" and n > 0 then quests[id] = n end
+  end
   return { level = Meta.contentTier(Meta.levelOf(meta, class)), common = Meta.commonTier(meta), won = won,
-    talents = talents, spec = cs and cs.spec or nil }
+    talents = talents, spec = cs and cs.spec or nil, quests = quests }
 end
 
 -- Déblocages de simulation : le compte et la classe ont gagné les `zones` premières zones (défaut :
@@ -485,7 +498,7 @@ function Meta.commonContent(tier)
     if not p.noPool and (p.tier or 0) == tier then out.potions[#out.potions + 1] = id end
   end
   for id, ev in pairs(ns.Events or {}) do
-    if (ev.tier or 0) == tier then out.events[#out.events + 1] = id end
+    if (ev.tier or 0) == tier and not ev.quest then out.events[#out.events + 1] = id end
   end
   table.sort(out.cards, byName(ns.Cards))
   table.sort(out.relics, byName(ns.Relics))
@@ -515,14 +528,24 @@ end
 -- opts : seed, class, key ; renvoie exp ou nil, raison.
 -- Options de Expedition.new pour ce compte (Meta.newExpedition ; Save.start les garde pour le rejeu,
 -- Core/Record.lua), ou nil, raison.
+-- opts.path : id de la légendaire de la classe choisie au départ (docs/quetes.md ; nil ou "none" : aucune) ;
+-- refusée (nil, "path locked") si elle n'est pas une légendaire de la classe débloquée par le compte.
 function Meta.expeditionOpts(meta, opts)
   local class = opts.class or "priest"
   local zone = ns.Zone.FIRST
   local key = opts.key or 0
   if not ns.Zone.playable(zone) then return nil, "zone coming later" end
   if key < 0 or key > Meta.keyMax(meta, class) then return nil, "key locked" end
+  local path = opts.path
+  if path == "none" then path = nil end
+  if path ~= nil then
+    local d = ns.Cards[path]
+    if not (d and d.rarity == "legendary" and d.class == class) or not ns.Quest.legendaryUnlocked(meta, path) then
+      return nil, "path locked"
+    end
+  end
   return { seed = opts.seed, class = class, zone = zone, key = key,
-    unlocks = Meta.unlocks(meta, class), flags = meta.flags, stats = opts.stats, quiet = opts.quiet }
+    unlocks = Meta.unlocks(meta, class), flags = meta.flags, stats = opts.stats, quiet = opts.quiet, path = path }
 end
 
 function Meta.newExpedition(meta, opts)
@@ -591,6 +614,16 @@ function Meta.bank(meta, exp)
   local o = ns.Zone.order(exp.zone)
   if o and o > (tonumber(cs.farthest) or 0) then cs.farthest = o end
   local b = banked(exp)
+  -- chapitre de quête de classe résolu : acquis tout de suite pour le compte (docs/quetes.md), même si
+  -- l'expédition échoue plus loin
+  local q = exp.quest
+  if type(q) == "table" and q.status == "done" and type(q.story) == "string" and type(q.chapter) == "number" then
+    if type(meta.quests) ~= "table" then meta.quests = {} end
+    if (tonumber(meta.quests[q.story]) or 0) < q.chapter then
+      meta.quests[q.story] = q.chapter
+      b.quest = { story = q.story, chapter = q.chapter }
+    end
+  end
   local beaten = exp.beaten or {}
   local new = {}
   if b.n >= #beaten then return new end
@@ -663,6 +696,15 @@ function Meta.record(meta, exp)
     for _, id in ipairs(got.relics) do unlocked.relics[#unlocked.relics + 1] = id end
   end
   summary.unlocked = unlocked
+  -- quête de classe de l'expédition (docs/quetes.md) : { story, chapter, status, unlocks = { cards, legendary } (si
+  -- le chapitre a été résolu et acquis par cette expédition) }
+  local q = exp.quest
+  if type(q) == "table" and q.story then
+    summary.quest = { story = q.story, chapter = q.chapter, status = q.status }
+    if b.quest and b.quest.story == q.story and ns.Quest then
+      summary.quest.unlocks = ns.Quest.chapterUnlocks(q.story, q.chapter)
+    end
+  end
   -- Drapeaux de compte posés pendant l'expédition (quel que soit le résultat) : ceux déjà reportés à un boss
   -- et les autres.
   local names = {}

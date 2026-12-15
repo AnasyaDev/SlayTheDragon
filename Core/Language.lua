@@ -322,6 +322,12 @@ end
 -- Epic (rareté epic) : en tête de la plaque, à la place de « Power » ; la carte n'a pas de coût, elle est en
 -- jeu dès le début de chaque combat (Combat.new : c.epic). Mot de tête facultatif « Epic. » dans le texte.
 L.plate("epic", { word = "Epic", head = true, text = "in play from the start of each combat." })
+-- Legendary (rareté legendary, docs/quetes.md) : règle en jeu dès le début de chaque combat, une par deck, jamais
+-- retirée ; Quest (objet de quête, questItem) : injouable, porté pour une quête de classe ; Single use (épique
+-- temporaire, temporary) : mot de fin, la carte quitte le deck après le combat où elle a été jouée.
+L.plate("legendary", { word = "Legendary", head = true,
+  text = "in play from the start of each combat, one per deck." })
+L.plate("questItem", { word = "Quest", head = true, text = "can't be played, carried for a class quest." })
 L.plate("power", { word = "Power", head = true, text = "stays active until the end of combat." })
 L.plate("trap", { word = "Trap", head = true, text = "triggers on the next enemy attack." })
 L.plate("seal", { word = "Seal", head = true, text = "only one Seal at a time, a new one replaces it." })
@@ -344,6 +350,7 @@ L.plate("retain", { word = "Retain", text = "stays in hand at the end of the tur
 -- Innate (champ innate) : la carte est dans la main de départ de chaque combat, À LA PLACE d'une carte
 -- piochée (la main garde sa taille) ; règle dans Combat.new.
 L.plate("innate", { word = "Innate", text = "starts in the opening hand." })
+L.plate("temporary", { word = "Single use", text = "leaves the deck after the combat it is played in." })
 
 -- Mot de la plaque d'une carte : « Cooldown 2 », « Trap », « Moonkin »… (nil si la carte n'a pas ce mot).
 function L.plateWord(p, d)
@@ -353,8 +360,10 @@ function L.plateWord(p, d)
   end
   local v = d[p.flag]
   if p.key == "power" and d.type == "power" then v = true end
-  if p.key == "epic" then v = d.rarity == "epic" end
+  if p.key == "epic" then v = d.rarity == "epic" and not d.temporary end
+  if p.key == "legendary" then v = d.rarity == "legendary" end
   if p.key == "power" and d.rarity == "epic" then v = nil end -- une épique dit « Epic », jamais « Power »
+  if p.key == "power" and d.rarity == "legendary" then v = nil end -- une légendaire dit « Legendary »
   if p.key == "power" and d.demon then v = nil end -- un démon du Warlock dit « Demon », jamais « Power »
   if not v then return nil end
   if p.n then return p.word .. " " .. tostring(v) end

@@ -344,7 +344,7 @@ test("migration v8 -> v9 : db.records créé ; une expédition en cours d'avant 
   db.records = nil
   db.version = 8
   local m, note = Save.migrate(roundTrip(db, "replay_v8"))
-  eq(note, "migrated"); eq(m.version, 9); eq(Save.VERSION, 9)
+  eq(note, "migrated"); eq(m.version, 10); eq(Save.VERSION, 10)
   eq(type(m.records), "table"); eq(#m.records, 0)
   assert(Save.validate(m))
   assert(m.current, "expédition gardée")
