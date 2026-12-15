@@ -75,8 +75,8 @@ Contrat complet : `docs/classes.md`. Ce qui change à l'écran :
     la raison flashée. Infobulle : nom, coût, règle en combat (`Combat.spellText` : talents, chiffres changés en
     `W.LIVE_COLOR`), lignes de la classe (`spellPreview(c).lines`), raison s'il est grisé ; rien d'autre (ni
     aperçus, ni définitions de mots-clés). Événement `spell` : geste du héros, nom du sort flottant.
-  - **Warlock** (`UI/Art/warlock.lua`) : « +N » = soin de Siphon Life maintenant ; infobulle du bouton : la règle
-    seule, plus « N over max HP » en rouge si le soin déborde des PV max ; pastille « 4/5 » (`badgeText`) et
+  - **Warlock** (`UI/Art/warlock.lua`) : « +N » = soin de Siphon Life maintenant, sans tenir compte des PV max
+    (soin rendu + débordement : « +15 » même à PV pleins) ; infobulle du bouton : la règle seule ; pastille « 4/5 » (`badgeText`) et
     « N HP to the next Soul Shard. » s'il y a un reste (`resourceNote`) ; jetons Malefic et DoT d'un ennemi sous Malefic : « Next tick: 30, then DoT 7. » dans
     l'infobulle (`statusNow`) ; « Apply DoT N » en main au chiffre réel (Soul Shards à la pose, celui que la carte
     gagne en étant payée compris ; `cardText`) en violet clair `W.LIVE_COLOR` (distinct du vert des paliers) ;

@@ -8031,7 +8031,7 @@ do
   check("lançable (4 Soul Shards, 1 mana, DoT 15) : halo, couleur, coût « 1 », « +15 » vert, aucun autre texte",
     st.glow and not st.grey and not st.ringGrey and st.cost == "1" and not st.red and st.value == "+15" and st.green
     and #st.texts == 2, table.concat(st.texts, ","))
-  check("infobulle lançable sans débordement : nom, coût, règle et rien d'autre (ni « Now: », ni « After next tick: », "
+  check("infobulle lançable : nom, coût, règle et rien d'autre (ni « Now: », ni « After next tick: », "
     .. "ni « over max HP », ni mot-clé, ni raison)",
     st.tip[1] == "Siphon Life" and st.tip[2] == "1 mana" and tip:find("heal equal to the DoT", 1, true)
     and ruleOnly(st.tip) and not extra(tip) and not tip:find("over max HP", 1, true) and not tip:find("Not enough", 1, true),
@@ -8054,17 +8054,24 @@ do
   local liveHex = ("%02x%02x%02x"):format(math.floor(W.LIVE_COLOR[1] * 255 + 0.5), math.floor(W.LIVE_COLOR[2] * 255 + 0.5),
     math.floor(W.LIVE_COLOR[3] * 255 + 0.5))
 
-  -- 4. PV pleins : lançable, « +0 » terne, « 15 over max HP » dans l'infobulle
+  -- 4. PV pleins : lançable, « +15 » vert (soin sans tenir compte des PV max), infobulle = la règle seule
   c.player.hp = c.player.maxHp
   v:Render(true)
   st = stateOf()
   tip = table.concat(st.tip, " | ")
-  local overTip = {}
-  for i = 1, #st.tip - 2 do overTip[i] = st.tip[i] end
-  check("PV pleins : lançable (halo), « +0 » terne, infobulle = nom, coût, règle, puis « 15 over max HP » seul après "
-    .. "la ligne vide, rien d'autre, lignes ≤ 60",
-    st.glow and not st.grey and st.value == "+0" and not st.green and #st.texts == 2 and ruleOnly(overTip)
-    and st.tip[#st.tip - 1] == " " and st.tip[#st.tip] == "15 over max HP" and not extra(tip) and not long(st.tip), tip)
+  check("PV pleins : lançable (halo), « +15 » vert, infobulle = nom, coût, règle, rien d'autre (ni « over max HP », "
+    .. "ni ligne vide)",
+    st.glow and not st.grey and st.value == "+15" and st.green and #st.texts == 2 and ruleOnly(st.tip)
+    and not extra(tip) and not tip:find("over max HP", 1, true) and not long(st.tip), tip)
+  -- PV manquants < soin : chiffre entier quand même (« +15 » à 6 PV manquants), pas de ligne de débordement
+  c.player.hp = c.player.maxHp - 6
+  v:Render(true)
+  st = stateOf()
+  tip = table.concat(st.tip, " | ")
+  check("6 PV manquants : « +15 » vert (pas « +6 »), infobulle = la règle seule",
+    st.glow and st.value == "+15" and st.green and ruleOnly(st.tip) and not tip:find("over max HP", 1, true), tip)
+  c.player.hp = c.player.maxHp
+  v:Render(true)
   stateSnap("warlock-sort-pv-pleins")
 
   -- 5. 0 Soul Shard : grisé, « +0 », « Not enough Soul Shards. » dans l'infobulle seulement

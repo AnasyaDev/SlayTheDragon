@@ -102,17 +102,16 @@ local function peek(c, fn, ...)
   return nil
 end
 
--- Siphon Life : soin rendu maintenant (chiffre sous le bouton) et part perdue au-delà des PV max
--- (Warlock.siphonPreview). Infobulle du bouton (décision du joueur, 14/12/2026) : rien que la règle, plus
--- « N over max HP » en rouge si le soin déborde ; 60 caractères au plus.
+-- Siphon Life : chiffre sous le bouton = ce que vaut le sort sans tenir compte des PV max (Warlock.siphonPreview :
+-- soin rendu + part au-delà des PV max, réduction de soin comprise) ; « +15 » même à PV pleins. Infobulle du bouton
+-- (décision du joueur, 15/12/2026) : rien que la règle, aucune ligne de classe (au joueur de voir ses PV).
 function Art.warlockSpellPreview(c)
   local Wl = ns.Warlock
   if not Wl or not c or not c.spell then return nil end
   local got, _, over = peek(c, Wl.siphonPreview, c)
   if not got then return nil end
-  local lines = {}
-  if over and over > 0 then lines[1] = { over .. " over max HP", C.badText[1], C.badText[2], C.badText[3] } end
-  return { value = "+" .. got, good = got > 0, lines = lines, now = got, over = over or 0 }
+  local total = got + (over or 0)
+  return { value = "+" .. total, good = total > 0, lines = {} }
 end
 
 -- Prochain tic d'un ennemi sous Malefic : « Next tick: 30, then DoT 7. » (nil sans Malefic ou sans DoT).
