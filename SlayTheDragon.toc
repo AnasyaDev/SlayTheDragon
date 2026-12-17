@@ -2,7 +2,7 @@
 ## Title: Slay the Dragon
 ## Notes: Roguelike deckbuilder to play during flights.
 ## Author: AnasyaDev
-## Version: 0.1.0-dev
+## Version: 0.5.0
 ## IconTexture: Interface\AddOns\SlayTheDragon\Media\Icons\inv_misc_head_dragon_black.tga
 ## X-Website: https://github.com/AnasyaDev/SlayTheDragon
 ## SavedVariables: SlayTheDragonDB
@@ -91,6 +91,9 @@ Data\Zones\Alternates.lua
 Core\Roads.lua
 Data\Roads.lua
 Data\WeatherStories.lua
+Core\Tutorial.lua
+Data\Tutorial.lua
+Data\TutorialClasses.lua
 UI\SkinData.lua
 UI\WowSkin.lua
 UI\Art.lua
@@ -126,4 +129,6 @@ UI\Screens.lua
 UI\DefeatView.lua
 UI\CollectionView.lua
 UI\TalentView.lua
+UI\TutorialGuide.lua
+UI\TutorialOverlay.lua
 UI\Flight.lua

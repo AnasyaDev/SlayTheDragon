@@ -83,7 +83,8 @@ for _,zone in ipairs(ns.Zone.ORDER) do
       e.intent, h.enemies[1].intent, n.enemies[1].intent = move, move, move
       local preview = C.intentInfo(m, e)
       local base = C.intentInfo(h, h.enemies[1]).damage
-      check(base == C.intentInfo(n, n.enemies[1]).damage, "dégâts normaux et héroïques " .. e.id)
+      local normal = C.intentInfo(n, n.enemies[1]).damage
+      check(base >= normal and (ns.Zone.order(zone) >= 4 or base == normal), "dégâts normaux et héroïques " .. e.id)
       check(preview.damage > base and preview.damage == math.floor(base * D.damage[e.id] / 100 + 0.5),
         "intention mythique " .. e.id)
       local hpBefore = m.player.hp

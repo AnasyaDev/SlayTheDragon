@@ -87,15 +87,19 @@ local nodes = {
       ("End of turn in Tree of Life: gain %d more Absorb."):format(3 * DT.seed) },
     hooks = {
       onHeal = function(c, src, got)
-        if not c.cls.permanentForm or (spendsAtTurnEnd(c) and got <= 0) then return end
-        if c.cls.permanentForm == "bear" then
+        if not c.cls.permanentForm or ((c.zoneScale or spendsAtTurnEnd(c)) and got <= 0) then return end
+        if c.zoneScale or c.cls.permanentForm == "bear" then
           if c.cls.seedRound == c.round then return end
           c.cls.seedRound = c.round
         end
         Combat.gainBlock(c, c.player, DT.seed * src.rank)
       end,
     },
-    const = { TREE_ABSORB = function(v, src) return v + DT.seed * src.rank end } },
+    const = { TREE_ABSORB = function(v, src, c)
+      -- Dans le Bosquet, le soin a son propre déclencheur.
+      if c and c.zoneScale and c.cls.permanentForm == "tree" then return v end
+      return v + DT.seed * src.rank
+    end } },
 
   -- Rangée 2 (5 points) -----------------------------------------------------------------------------------------
   { id = "feral_instinct", row = 2, ranks = 1, name = "Feral Instinct", icon = "inv_misc_bearpaw_brown",
@@ -112,6 +116,7 @@ local nodes = {
     text = { ("End of turn in Moonkin: gain %d Absorb."):format(DT.moonglow) },
     hooks = {
       onTurnEnd = function(c, src)
+        if c.zoneScale and c.cls.permanentForm and (c.cls.cycles or 0) < 2 then return end
         if (form(c) == "moonkin" or c.cls.permanentForm) and not c.result then Combat.gainBlock(c, c.player, DT.moonglow * src.rank) end
       end,
     } },

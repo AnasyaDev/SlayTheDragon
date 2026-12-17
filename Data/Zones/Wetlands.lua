@@ -491,14 +491,15 @@ Declare.relic("flagonguts_fossil", {
   },
 })
 
--- Gryphon Master (Shellei Brondir) : case de parcours débloquée par la zone, dans toutes les zones.
+-- Gryphon Master (Shellei Brondir) : case de parcours débloquée par la zone, dans toutes les zones, sur une carte
+-- sur trois environ (chance 0,35) ; le vol pose le joueur sur n'importe quelle case deux étapes plus loin.
 Declare.event("gryphon_master", {
   name = "Gryphon Master", tier = 3, node = true,
   speaker = "Shellei Brondir", npc = "shellei_brondir", scene = "coast",
   text = "\"I'm Shellei Brondir, the gryphon master. A gryphon can take you past the next stretch of road "
     .. "for 30 gold. Or rest at the roost while the birds are fed.\"",
   choices = {
-    { label = "Fly ahead", outcome = "Pay 30g, skip the next step",
+    { label = "Fly ahead", outcome = "Pay 30g, skip the next step, land on any path",
       result = "The gryphon sets you down further along the road.",
       effects = { { "pay", 30 }, { "skipFloors", 1 } } },
     { label = "Rest at the roost", outcome = "Heal 15% of max HP",
@@ -510,7 +511,7 @@ Declare.event("gryphon_master", {
   },
 })
 ns.Expedition.nodeKind("gryphon_master", { name = "Gryphon Master", tier = 3, event = "gryphon_master",
-  replaces = { "event" }, minFloor = 2 })
+  replaces = { "event" }, minFloor = 2, maxFloor = ns.Map.FLOORS - 2, chance = 0.35 })
 
 ---------------------------------------------------------------------------
 -- Bibelots de clé (+1, +3, +5)

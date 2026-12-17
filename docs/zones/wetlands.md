@@ -470,9 +470,23 @@ Cartes définitives (épiques, pivots) : voir `docs/zones/cartes-de-zone.md`.
 | `flagonguts_fossil` | Flagongut's Fossil | common | `Card rewards after elite combats offer 4 cards, not 3.` | `inv_misc_bone_04` | récompense d'élite (nouveau point) |
 
 **Type de case de parcours : Gryphon Master** (Shellei Brondir, 1571 / 5130, maître des griffons de
-Menethil Harbor). Une case qui propose : `Fly ahead` (paie 30 po : passe l'étape suivante, on choisit la
-case d'arrivée parmi celles reliées à l'étape d'après) ; `Rest at the roost` (soigne 15 % des PV max) ;
-`Leave`. Utile pour éviter une élite ou un combat quand on est bas, au prix d'une récompense perdue.
+Menethil Harbor). Une case qui propose : `Fly ahead` (paie 30 po : passe l'étape suivante et se pose sur
+**n'importe quelle case** de l'étape d'après, reliée ou non au chemin : `Expedition.flightNodes`) ; `Rest at the
+roost` (soigne 15 % des PV max) ; `Leave`. Le vol change de route : rejoindre un marchand ou un feu de camp de
+l'autre branche, éviter une élite quand on est bas, au prix d'une étape et de sa récompense.
+
+Depuis le 16/12/2026, chaque nouvelle carte éligible a 35 % de chances de proposer le maître des griffons.
+Seules les rencontres des étapes 2 à 5 peuvent être remplacées. Une carte sans candidat conserve ses cases.
+Le joueur peut donc toujours atterrir avant le boss, à condition d’avoir les 30 pièces. Sur 3 500 cartes
+(500 graines, sept zones, palier commun 7, sans quête), on compte 1 092 apparitions, toutes à bonne distance
+du boss. Sur 685 de ces cartes, le vol donne accès à au moins une destination auparavant inaccessible.
+
+Le choix de la règle est enregistré au départ dans `gryphonRoutes`. En son absence, la partie conserve les
+règles de la 0.4.0, y compris au changement de zone et en relecture. Le placement est systématique s’il
+existe une case éligible entre les étapes 2 et 6. Le vol reste limité aux chemins reliés à la case de départ.
+
+Le bot compare la meilleure route depuis les cases d’arrivée à la meilleure route à pied avec `SE.pathValue`.
+Il ajoute 1,5 à la valeur du vol quand il reste moins de la moitié des PV.
 
 ## 9. Bibelots de clé (+1, +3, +5)
 
@@ -570,7 +584,7 @@ peints), `Sim/zones/wetlands.lua` (bot), `Sim/tests_zone_wetlands.lua` (32 tests
   « mine » étant celui du boss ; soins fixes plutôt qu'en pour-cent (Deepwater Tavern : +16 PV au lieu de 30 %,
   Greenwarden +15, rations de Longbraid +12) : un soin fixe profite davantage aux classes à peu de PV.
 - **Gryphon Master** : rencontre de case (`node = true`) et case `gryphon_master` déclarées par la zone, tier 3,
-  posées dans toutes les zones une fois débloquées.
+  posées dans toutes les zones une fois débloquées, sur une carte sur trois environ (`chance = 0.35`).
 - **Non codé** : effets `strip`, `steal`, `unpack`, `marked` (destinés aux cartes de zone, autre lot) ; aperçu
   des primes au survol d'une carte (aucun aperçu de dégâts dans l'écran de combat : lot d'interface commun).
   La prime est écrite sous chaque ennemi (« Pack: +2 Str », couronne « Pack Leader », patte grisée

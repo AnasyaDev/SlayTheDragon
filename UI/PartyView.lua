@@ -39,11 +39,11 @@ local function forecast(v, i)
   return v.partyBase
 end
 
-local function growthTip(tt, zone, i, hp)
+local function growthTip(tt, zone, i, hp, legacy)
   local following = ns.Zone.next(zone)
   local line = hp .. " max HP"
   if following then
-    local nextHp = Party.maxHp(following, i)
+    local nextHp = Party.maxHp(following, i, legacy)
     if nextHp > hp then line = line .. "  ·  " .. nextHp .. " next zone" end
   end
   tt:AddLine(line, 0.6, 1, 0.65)
@@ -53,7 +53,7 @@ local function allyTip(tt, b)
   local u, v = b.unit, b.view
   if not u then return end
   tt:AddLine(names[b.index], 1, 0.83, 0.2)
-  if b.index < 4 then growthTip(tt, v.c.zone, b.index, u.maxHp) end
+  if b.index < 4 then growthTip(tt, v.c.zone, b.index, u.maxHp, not v.c.zoneScale) end
   if u.dead then tt:AddLine("Returns next zone.", 1, 0.55, 0.4) return end
   tt:AddLine(roles[b.index], 1, 1, 1, true)
   if u.bond then
@@ -327,7 +327,7 @@ function P.intentTip(v, tt, e)
 end
 
 -- Sur la carte de zone les survivants repartent au maximum de leur vie.
-function P.map(map, party, zone)
+function P.map(map, party, zone, legacy)
   if not party then
     for _, b in ipairs(map.partyIcons or {}) do b:Hide() end
     return
@@ -343,11 +343,12 @@ function P.map(map, party, zone)
       W.setIcon(b.icon, icons[i], "party:" .. i)
       W.tooltip(b, function(tt, self)
         tt:AddLine(names[i], 1, 0.82, 0)
-        growthTip(tt, self.zone, i, Party.maxHp(self.zone, i))
+        growthTip(tt, self.zone, i, Party.maxHp(self.zone, i, self.legacy), self.legacy)
         tt:AddLine(self.dead and "Returns next zone." or "Ready at full health.", 1, 1, 1)
       end, "ANCHOR_BOTTOM")
     end
     b.zone = zone
+    b.legacy = legacy
     b.dead = party.dead and party.dead[i] or false
     b.icon:SetDesaturated(b.dead)
     b:SetAlpha(b.dead and 0.55 or 1)

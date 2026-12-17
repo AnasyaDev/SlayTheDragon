@@ -530,6 +530,7 @@ function Save.start(db, opts, info)
   if db.current then return nil, "running" end
   local xopts, why = ns.Meta.expeditionOpts(db.meta, opts)
   if not xopts then return nil, why end
+  xopts.tutorialFight = opts.tutorialFight
   -- options gardées avant Expedition.new (copie : meta.flags est la table vivante du compte)
   local kept = { seed = xopts.seed, class = xopts.class, zone = xopts.zone, key = xopts.key, mode = xopts.mode,
     unlocks = U.copy(xopts.unlocks), flags = U.copy(xopts.flags), path = xopts.path }

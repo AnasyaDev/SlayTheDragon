@@ -3,22 +3,31 @@
 local _, ns = ...
 local C, ZR = ns.Combat, ns.ZoneRule
 local M = {
-  loss = 15, interval = 2, elite = 150,
-  health = { westfall = 115, duskwood = 225, wetlands = 300, stranglethorn = 165,
-    swamp = 125, steppes = 170, blackrock = 170 },
-  alternate = { mirejaw = 280, gloomfang = 220, hollowroot = 225, ashenwing = 185 },
+  loss = 13, interval = 2, elite = 150,
+  health = { westfall = 110, duskwood = 210, wetlands = 270, stranglethorn = 150,
+    swamp = 125, steppes = 152, blackrock = 156 },
+  alternate = { mirejaw = 255, gloomfang = 210, hollowroot = 215, ashenwing = 170 },
   damage = { nekrosh = 130, mirejaw = 130, gloomfang = 110, hollowroot = 140 },
 }
 ns.Mythic = M
-function M.shield(zone)
-  return 10 + 5 * ((ns.Zone.order(zone) or 1) - 1)
+function M.shield(zone, legacy)
+  return 10 + (legacy and 5 or 4) * ((ns.Zone.order(zone) or 1) - 1)
 end
 
-function M.bossHealth(zone, id)
+local oldHealth = { westfall = 115, duskwood = 225, wetlands = 300, stranglethorn = 165, steppes = 170, blackrock = 170 }
+local oldAlternate = { mirejaw = 280, gloomfang = 220, hollowroot = 225, ashenwing = 185 }
+function M.bossHealth(zone, id, legacy)
+  if legacy then return oldAlternate[id] or oldHealth[zone] or M.health[zone] end
   return M.alternate[id] or M.health[zone]
 end
 
-M.text = ("Every %d turns, the enemy with the highest max HP gains Absorb. Remove it or hit that enemy's HP by turn end, or lose %d HP."):format(M.interval, M.loss)
+function M.penalty(legacy)
+  return legacy and 15 or M.loss
+end
+function M.wardText(legacy)
+  return ("Every %d turns, the enemy with the highest max HP gains Absorb. Remove it or hit that enemy's HP by turn end, or lose %d HP."):format(M.interval, M.penalty(legacy))
+end
+M.text = M.wardText()
 M.description = "Heroic rules and rewards. Elites and bosses have more HP and use Dread Ward. Some bosses hit harder. " .. M.text
 
 function M.target(c)
@@ -52,7 +61,7 @@ ZR.define("mythic", {
       if def.boss then
         local groups = ns.Encounters[c.zone] and ns.Encounters[c.zone].boss
         local alt = groups and groups[2] and groups[2][1]
-        pct = M.bossHealth(c.zone, alt and def == ns.Enemies[alt] and alt)
+        pct = M.bossHealth(c.zone, alt and def == ns.Enemies[alt] and alt, not c.zoneScale)
       end
       return pct and math.floor(v * pct / 100 + 0.5) or v
     end,
@@ -66,7 +75,7 @@ ZR.define("mythic", {
       if target then
         z.uid = target.uid
         ZR.float(c, z.uid, "Dread Ward", "defendText")
-        C.gainBlock(c, target, M.shield(c.zone))
+        C.gainBlock(c, target, M.shield(c.zone, not c.zoneScale))
         C.zstat(c, "dreadWards")
       end
     end,
@@ -79,7 +88,7 @@ ZR.define("mythic", {
     onHandEnd = function(c, z)
       if M.target(c) then
         C.zstat(c, "dreadWardFailed")
-        C.loseHp(c, M.loss, "dread_ward")
+        C.loseHp(c, M.penalty(not c.zoneScale), "dread_ward")
       end
       z.uid = nil
     end,

@@ -722,9 +722,11 @@ end
 -- Facteur de dureté de la zone du combat (ns.Zone.HARD, Core/Zones.lua) : champ `field` ("hp" | "dmg") ;
 -- combat avec une épique (c.epic) : champ `efield` ("epicHp" | "epicDmg") s'il est posé. 1 sans zone.
 function Combat.zoneHard(c, field, efield)
-  local zh = c.zone and ns.Zone.HARD[c.zone]
+  local zones = c.zoneScale and ns.Zone.HARD or ns.Zone.legacyHard
+  local zh = c.zone and zones[c.zone]
   if not zh then return 1 end
   if c.epic and zh[efield] then return zh[efield] end
+  zh = zh[c.zoneScale] or zh
   return zh[field] or 1
 end
 
@@ -2637,6 +2639,7 @@ function Combat.new(opts)
   local c = {
     seed = seed, round = 0, phase = "start", result = nil, class = class, cls = {},
     zone = opts.zone, kind = opts.kind,
+    zoneScale = not opts.legacyBalance and (ns.Meta.isHeroic(opts.mode) and "heroic" or "normal") or nil,
     turn = { played = 0, byType = {}, bySchool = {} }, -- compteurs du tour (Combat.play)
     events = {}, quiet = opts.quiet or false, nextUid = 1,
     rng = {

@@ -24,6 +24,7 @@ local HT = {
   mend = 1,            -- Natural Mending : soin à la première attaque du familier de chaque tour (un rang : deux
                        --   soins par tour valaient +21 points seuls au palier 60 %)
   thrill = 1,          -- Thrill of the Hunt : Frenzy quand un ennemi meurt, par rang
+  thrillBlock = 2,     -- Protection contre la riposte des survivants
   throatAt = 6,        -- Go for the Throat : Frenzy au début du tour pour +1 mana (4, et deux rangs, avant le recalage)
   deterHp = 1,         -- Deterrence : PV gardés (un rang ; deux rangs, 1 puis 10 PV et le tour ennemi sauté, avant le
                        --   recalage du 19/11/2026)
@@ -79,11 +80,13 @@ local nodes = {
 
   -- Rangée 2 (5 points) -----------------------------------------------------------------------------------------
   { id = "thrill_of_the_hunt", row = 2, ranks = 3, name = "Thrill of the Hunt", icon = "ability_hunter_assassinate2",
-    text = { ("When an enemy dies: +%d Frenzy."):format(HT.thrill), ("When an enemy dies: +%d Frenzy."):format(2 * HT.thrill),
-      ("When an enemy dies: +%d Frenzy."):format(3 * HT.thrill) },
+    text = { ("When an enemy dies: +%d Frenzy and %d Absorb."):format(HT.thrill, HT.thrillBlock),
+      ("When an enemy dies: +%d Frenzy and %d Absorb."):format(2 * HT.thrill, 2 * HT.thrillBlock),
+      ("When an enemy dies: +%d Frenzy and %d Absorb."):format(3 * HT.thrill, 3 * HT.thrillBlock) },
     hooks = {
       onEnemyDeath = function(c, src)
         if not c.result then Combat.gainRes(c, HT.thrill * src.rank, "talent") end
+        if c.zoneScale and not c.result then Combat.gainBlock(c, c.player, HT.thrillBlock * src.rank) end
       end,
     } },
   { id = "trap_mastery", row = 2, ranks = 3, name = "Trap Mastery", icon = "spell_nature_earthbind",

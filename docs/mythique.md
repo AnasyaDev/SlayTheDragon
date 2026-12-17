@@ -13,19 +13,21 @@ Les [quatorze boss possibles](boss-alternatifs.md) gardent leur mécanique héro
 1. Aux tours 2, 4, 6 et suivants, l'ennemi vivant aux PV maximum les plus élevés reçoit de l'absorption. En cas d'égalité, le premier dans l'ordre de combat est choisi. Les effets de début de tour et les incantations en attente peuvent déjà avoir modifié le groupe.
 2. Le nom de la garde apparaît sur la cible. Sous **End Turn**, le joueur voit le tour de la prochaine garde ou le montant à briser. Le survol donne le nom de la cible. Son intention indique aussi le danger.
 3. Retirer toute l'absorption de la cible, toucher directement ses PV malgré l'absorption ou la tuer neutralise la garde. Une attaque perforante de **Deadeye Shot** fonctionne même si de l'absorption subsiste. Un changement de phase ne réarme pas une garde brisée.
-4. Si la garde tient encore après les actions des compagnons et des cartes de fin de tour, le héros perd **15 PV** avant la riposte. La perte traverse l'absorption et la parade. Les protections contre la mort restent actives. Le [bilan de défaite](bilan-defaite.md) indique Dread Ward comme source.
+4. Si la garde tient encore après les actions des compagnons et des cartes de fin de tour, le héros perd **13 PV** avant la riposte. La perte traverse l'absorption et la parade. Les protections contre la mort restent actives. Le [bilan de défaite](bilan-defaite.md) indique Dread Ward comme source.
 
 Les ennemis des combats d'élite ont 150 % de leurs PV habituels. Les multiplicateurs des boss s'appliquent après ceux de la zone. La carte indique les PV et les éventuels dégâts supplémentaires de l'adversaire tiré. Les renforts gardent leurs valeurs ordinaires. Lorsque la deuxième valeur manque dans le tableau, les attaques du boss restent à 100 %.
 
 | Zone | Garde | Boss historique (PV, dégâts) | Autre boss (PV, dégâts) |
 |---|---:|---|---|
-| Westfall | 10 | VanCleef 115 % | Iron Reaper 115 % |
-| Duskwood | 15 | Morbent Fel 225 % | Gravehowl 225 % |
-| Wetlands | 20 | Nek'rosh 300 %, 130 % | Mirejaw 280 %, 130 % |
-| Stranglethorn | 25 | Jin'do 165 % | Gloomfang 220 %, 110 % |
-| Marais | 30 | Somnus 125 % | Hollowroot 225 %, 140 % |
-| Steppes | 35 | Grark 170 % | Kilnheart 170 % |
-| Blackrock | 40 | Nefarian 170 % | Ashenwing 185 % |
+| Westfall | 10 | VanCleef 110 % | Iron Reaper 110 % |
+| Duskwood | 14 | Morbent Fel 210 % | Gravehowl 210 % |
+| Wetlands | 18 | Nek'rosh 270 %, 130 % | Mirejaw 255 %, 130 % |
+| Stranglethorn | 22 | Jin'do 150 % | Gloomfang 210 %, 110 % |
+| Marais | 26 | Somnus 125 % | Hollowroot 215 %, 140 % |
+| Steppes | 30 | Grark 152 % | Kilnheart 152 % |
+| Blackrock | 34 | Nefarian 156 % | Ashenwing 170 % |
+
+Les expéditions ouvertes avant le [réglage de la progression](progression.md) et leurs relectures conservent les anciennes valeurs, dont les 15 PV de pénalité et la croissance de 5 par zone.
 
 ## Progression et reprise
 

@@ -753,8 +753,8 @@ function V:Build(parent)
     local e = ns.Mythic.target(c)
     tt:AddLine("Dread Ward", 0.84, 0.6, 1)
     if e then tt:AddLine(Combat.enemyName(e) .. "  ·  " .. e.block .. " Absorb", 1, 0.6, 0.4) end
-    tt:AddLine(ns.Mythic.text, 1, 1, 1, true)
-    tt:AddLine("This zone: " .. ns.Mythic.shield(c.zone) .. " Absorb.", 0.82, 0.8, 0.94)
+    tt:AddLine(ns.Mythic.wardText(not c.zoneScale), 1, 1, 1, true)
+    tt:AddLine("This zone: " .. ns.Mythic.shield(c.zone, not c.zoneScale) .. " Absorb.", 0.82, 0.8, 0.94)
   end, "ANCHOR_TOP")
   ward:Hide()
   threat:Hide()
@@ -876,7 +876,7 @@ function V.fillIntentTooltip(tt, e)
   end
   if ns.Mythic.target(c) == e then
     tt:AddLine("Dread Ward  ·  " .. e.block .. " Absorb", 0.84, 0.6, 1)
-    tt:AddLine(ns.Mythic.text, 1, 1, 1, true)
+    tt:AddLine(ns.Mythic.wardText(not c.zoneScale), 1, 1, 1, true)
   end
   -- intention remplacée par une zone (dormeur) : son infobulle d'abord
   local over = ns.ZoneView.first(c, "intent", e)
@@ -1506,7 +1506,7 @@ function V:RenderThreat()
     local e = ns.Mythic.target(c)
     local label = "|cffdfafffWard on turn " .. (c.round + ns.Mythic.interval - c.round % ns.Mythic.interval) .. "|r"
     if e then
-      label = "|cffff8466Break " .. e.block .. " or lose " .. ns.Mythic.loss .. " HP|r"
+      label = "|cffff8466Break " .. e.block .. " or lose " .. ns.Mythic.penalty(not c.zoneScale) .. " HP|r"
     elseif z.uid then
       label = "|cff80ef99Ward broken|r"
     end
@@ -2008,7 +2008,10 @@ function V:RunQueue()
     self.pendingDraw = {}
     -- combat quitté entre-temps (écran caché, expédition abandonnée) : plus rien à rendre (Controller.handInfo
     -- lit le combat du contrôleur, plus celui de la vue)
-    if self.c and self.c == Controller.combat() then self:Render(true) end
+    if self.c and self.c == Controller.combat() then
+      self:Render(true)
+      ns.TutorialOverlay.refresh()
+    end
     return
   end
   self.playing = true
@@ -2368,6 +2371,7 @@ function V:Select(i)
   self.selected, self.allySpell, self.trapSpell = i, nil, nil
   self:RenderHand()
   self:RenderTargets()
+  ns.TutorialOverlay.refresh()
 end
 
 function V:Deselect()
@@ -2376,6 +2380,7 @@ function V:Deselect()
   self:ExitKeep(true)
   self:RenderHand()
   self:RenderTargets()
+  ns.TutorialOverlay.refresh()
 end
 
 function V:Play(i, target)

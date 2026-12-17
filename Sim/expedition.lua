@@ -383,6 +383,12 @@ return function(ns)
     return v + best
   end
 
+  -- Valeur du meilleur chemin depuis la case id (cases de zone, vol du Gryphon Master : Sim/zones/wetlands.lua).
+  function SE.pathValue(exp, id)
+    kindExp = exp
+    return pathValue(exp, id, 0)
+  end
+
   local function choosePath(exp, choices)
     kindExp = exp
     local best, bestV
@@ -887,6 +893,7 @@ return function(ns)
         stats = true, quiet = opts.quiet ~= false,
       }))
       x.bosses = opts.bosses
+      x.tutorialFight = opts.tutorialFight
       return x
     end
     local level = opts.level or Meta.MAX_TIER

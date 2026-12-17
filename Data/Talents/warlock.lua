@@ -24,6 +24,7 @@ local WT = {
   demonShards = 1,     -- Specialization Demonology : Soul Shards de plus comptés par les démons
   destruction = 1,     -- Specialization Destruction : dégâts de plus des Attacks sur un ennemi qui porte du DoT
   grimWard = 2,        -- Grim Ward : Absorb à la première carte payée en PV de chaque tour
+  markedWard = 3,      -- Une effigie ou une marque active renforce le bouclier
   shardCap = 1,        -- Demonic Knowledge : plafond de Soul Shards
   saveAbsorb = 10,     -- Unending Resolve : Absorb donnée en évitant la mort, par rang au-delà du premier
 }
@@ -140,12 +141,21 @@ local nodes = {
     } },
   -- première carte payée en PV de chaque tour (notification « onPayHp », avant la perte ; c.cls.grimRound)
   { id = "grim_ward", row = 3, ranks = 1, name = "Grim Ward", icon = "spell_shadow_shadowward",
-    text = { ("The first card each turn that costs HP: gain %d Absorb."):format(WT.grimWard) },
+    text = { ("First card costing HP each turn: gain %d Absorb, plus %d if a foe has a brand or Soul Effigy."):format(WT.grimWard, WT.markedWard) },
     hooks = {
       onPayHp = function(c, src, pay)
         if pay > 0 and not c.result and c.cls.grimRound ~= c.round then
           c.cls.grimRound = c.round
-          Combat.gainBlock(c, c.player, WT.grimWard * src.rank)
+          local block = WT.grimWard * src.rank
+          if c.zoneScale then
+            for _, e in ipairs(c.enemies) do
+              if not e.dead and (e.uid == c.cls.effigy or (e.mem.cinders or 0) > 0) then
+                block = block + WT.markedWard
+                break
+              end
+            end
+          end
+          Combat.gainBlock(c, c.player, block)
         end
       end,
     } },
@@ -165,8 +175,17 @@ local nodes = {
 
   -- Rangée 4 (16 points) ----------------------------------------------------------------------------------------
   { id = "demonic_knowledge", row = 4, ranks = 1, name = "Demonic Knowledge", icon = "spell_shadow_gathershadows",
-    text = { ("Soul Shard cap +%d."):format(WT.shardCap) },
-    hooks = { resCap = function(c, src, v) return v + WT.shardCap * src.rank end } },
+    text = { ("Soul Shard cap +%d. Spend Shards with a legendary spell: gain 1 mana and 4 Absorb once per turn."):format(WT.shardCap) },
+    hooks = {
+      resCap = function(c, src, v) return v + WT.shardCap * src.rank end,
+      onResource = function(c, src, delta)
+        if not c.zoneScale or not c.legendary or delta >= 0 or c.result then return end
+        if not (c.cardCtx and c.cardCtx.spell) or c.cls.knowledgeRound == c.round then return end
+        c.cls.knowledgeRound = c.round
+        c.player.mana = c.player.mana + 1
+        Combat.gainBlock(c, c.player, 4)
+      end,
+    } },
   TC.veteransArsenal({ row = 4 }),
   -- Une fois par expédition (exp.talentState.unending, repris du combat par l'expédition). Soulstone reste le Last
   -- Breath de combat (Power : les pouvoirs passent avant les talents).

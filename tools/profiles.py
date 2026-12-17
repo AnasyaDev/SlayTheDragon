@@ -16,6 +16,8 @@ def main():
     parser.add_argument("--only", default="all", help="Classes ou voies séparées par une virgule")
     parser.add_argument("--bosses", choices=["classic", "alternate", "mixed"], default="mixed")
     parser.add_argument("--omit", default="-", help="Talent retiré sans réaffectation des points")
+    parser.add_argument("--without", action="store_true",
+                        help="Ajouter un témoin sans légendaire par spécialisation sélectionnée (none_<spec>)")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if args.runs < 1:
@@ -24,7 +26,7 @@ def main():
     def worker(first):
         last = min(first + size - 1, args.runs)
         cmd = ["luajit", "Sim/profiles.lua", args.profile, args.only, args.bosses, args.omit,
-               str(first), str(last), str(args.seed)]
+               str(first), str(last), str(args.seed), "without" if args.without else "-"]
         return subprocess.check_output(cmd, text=True).splitlines()
 
     size = (args.runs + args.jobs - 1) // args.jobs

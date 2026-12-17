@@ -37,10 +37,14 @@ local nodes = {
   -- Rangée 1 (ouverte d'emblée) ----------------------------------------------------------------------------------
   TC.toughness({ row = 1, ranks = 3, hp = WT.hp }),
   { id = "battle_ready", row = 1, ranks = 2, name = "Battle Ready", icon = "ability_warrior_battleshout",
-    text = { ("Start of combat: +%d Rage."):format(WT.ready), ("Start of combat: +%d Rage."):format(2 * WT.ready) },
+    text = { ("Start of combat: +%d Rage and 2 Absorb."):format(WT.ready),
+      ("Start of combat: +%d Rage and 4 Absorb."):format(2 * WT.ready) },
     hooks = {
       onCombatStart = function(c, src)
         if not c.result then Combat.gainRes(c, WT.ready * src.rank, "talent") end
+      end,
+      onTurnStart = function(c, src)
+        if c.zoneScale and c.round == 1 and not c.result then Combat.gainBlock(c, c.player, 2 * src.rank) end
       end,
     } },
   -- (soin hors combat, après que l'expédition a repris les PV du combat ; crochet healOut compris)

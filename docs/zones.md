@@ -242,7 +242,7 @@ Le familier du Hunter n'est pas modifié : `Core/ZoneRules.lua` habille `Hunter.
 | --- | --- |
 | crochets d'expédition | `run = { gold, goldBonus, price, removePrice, restFraction, restHeal, healOut (tout soin hors combat), rewardCards (v = 3, genre), onNodeEnter, onCombatWon (genre, fight), onRest, onRewardRolled (récompense, genre), onFightStart (fight, options du combat) }` ; mêmes noms dans `relic.run` (Flagongut's Fossil : `rewardCards` ; Cursed Eye : `healOut`) |
 | état d'expédition | `Expedition.zoneState(exp, id)` → `exp.zs[id]` (affiche WANTED posée sur une élite…) |
-| case de parcours | `Expedition.nodeKind("gryphon_master", { name = "Gryphon Master", tier = 3, zone = nil, event = "gryphon_master" \| enter = f(exp, node), replaces = { "event" }, minFloor = 3, maxFloor = 6, chance = 1, count = 1 })` ; la rencontre porte `node = true` (jamais tirée au hasard) ; placée sur un flux à part (aucun effet sur les cartes existantes) ; icône `Art.ui.map.gryphon_master` |
+| case de parcours | `Expedition.nodeKind("gryphon_master", { name = "Gryphon Master", tier = 3, event = "gryphon_master", replaces = { "event" }, minFloor = 2, maxFloor = 5, chance = 0.35 })`. La rencontre porte `node = true`. La génération utilise un flux dédié. Voir [les règles de compatibilité](zones/wetlands.md) et l’icône `Art.ui.map.gryphon_master`. |
 | effet de rencontre | `Expedition.EFFECTS.nom = { roll = f(exp, rng, e), check = f(exp, e) -> ok, raison, apply = f(exp, e, tirage, ctx) }` ; fournis : `nextCombat` (`{ "nextCombat", { effets } }` résolus au début du prochain combat, après la pioche), `skipFloors` (`{ "skipFloors", 1 }` : vol, `Expedition.nextNodes`), `chain` (`{ "chain", id }` : rencontre suivante, Grim Guzzler) |
 | combat de rencontre | `{ "fight", groupe, kind = "elite", gold = n, group = true (groupe tiré à l'entrée, texte « %s » = 1er ennemi, « %g » = tout le groupe), st = { asleep = 3 } (hors boss), hpMul = 1.15, reward = { cards = 4, shift = 1 } }` |
 | combat lancé par une case | `Expedition.startFight(exp, genre, groupe, récompense, { idx, mods })`, `Expedition.rollReward(exp, genre, { cards, shift })`, `Expedition.openReward`, `Expedition.leaveNode` |
@@ -525,7 +525,19 @@ end
 - **Zone la plus loin atteinte** par classe (`cs.farthest`, `Meta.farthest`, `Meta.zoneReached`) : montrée à
   l'accueil avec les boss battus (`Meta.beatenCount`).
 
-## Dureté des zones (décision du joueur, 19/11/2026)
+## Dureté des zones
+
+Les nouvelles expéditions appliquent les coefficients suivants à chaque ennemi. Le Mythique y ajoute ses [règles de boss et d'élites](mythique.md). Voir les [mesures de progression](progression.md) pour les résultats.
+
+| Zone | PV en Normal | Dégâts en Normal | PV en Héroïque et Mythique | Dégâts en Héroïque et Mythique |
+|---|---:|---:|---:|---:|
+| Westfall à Wetlands | ×1 | ×1 | ×1 | ×1 |
+| Stranglethorn | ×1,55 | ×1,55 | ×1,70 | ×1,65 |
+| Swamp of Sorrows | ×2,05 | ×2 | ×2,20 | ×2,10 |
+| Burning Steppes | ×2,20 | ×2,20 | ×2,40 | ×2,30 |
+| Blackrock Mountain | ×2,32 | ×2,25 | ×2,55 | ×2,40 |
+
+### Expéditions antérieures au nouveau réglage
 
 Sans carte épique, la campagne doit buter après la zone 4 (`docs/expedition.md`, « Campagne continue »). Levier
 unique, sans toucher aux fiches : `ns.Zone.HARD[zone] = { hp, dmg }` (`Core/Zones.lua`, seul endroit à régler),

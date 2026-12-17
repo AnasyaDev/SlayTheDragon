@@ -69,9 +69,11 @@ function M.hide()
   local f = M.banner
   if not f then return end
   W.cancel(f, "reveal")
+  local visible = f:IsShown()
   f:Hide()
   f.kind = nil
   W.hideCard(f.card)
+  if visible then W.delay(0.01, ns.TutorialOverlay.refresh) end
 end
 
 local function reveal(kind, tag, title, line, icon, color, id)

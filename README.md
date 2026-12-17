@@ -15,6 +15,12 @@ In development. Everything described below is playable, but numbers, cards and s
 - The minimap button: left-click opens or closes the window, right-click opens the options, drag to move it.
 - The window closes when you enter combat in the world and comes back afterwards if you are still flying.
 
+### First expedition
+
+Anazdormi, a bronze whelp, guides new players through class selection, Westfall, a first turn and the choice to take or skip a card. You can play the highlighted cards directly. Landing saves your place. Each class has its own short lesson, and new systems are introduced as you encounter them.
+
+Use **?** for help on the current screen, even after **Skip tutorial**. Returning players can start the guide from **Menu → Replay tutorial**. During a run, **Guide next expedition** schedules it without ending your current game. **Reduce tutorial motion** and **Fast mode** both turn off the moving highlights.
+
 ### Slash commands
 
 - `/slay` : open or close the window
@@ -71,8 +77,8 @@ Every boss you beat counts right away, even if the expedition ends later.
 - **Progress** includes two tabs for each class. Open **Stories** to check chapter rewards and **Collection** to browse discovered cards, legendaries and variants. Cards stay discovered after removal from your deck. Older saves can recover cards from the current deck and past decks still in the journal.
 - **Four Druid paths** unlock together after The Borrowed Skin. Keep shapeshifting with The Wild Within, or choose Claw, Fang or Moon for a permanent form, a transformed deck and a new class spell. Healing cards work in all three forms.
 - **Druid of the Grove** unlocks through The Ones We Carry. Pick the Restoration talent specialization to prioritize it, or complete The Borrowed Skin first. Click a portrait to heal or buff an ally. Wild Bond boosts the Bear’s protection, the Cat’s strike or the Moonkin’s area damage on their next action. Oak Ward protects now and again next turn. Pack Roar boosts the whole group and draws a card. Hover before committing to preview the outcome. From Stranglethorn onward, companions gain maximum health each zone. Hover over their portraits to see the next increase. Survivors recover between fights. Fallen allies return in the next zone.
-- **Heroic difficulty** opens for every class once the account has earned its first legendary. Equipping one is optional. Heroic is balanced with a legendary in mind. Hover over the boss on the map to see its special rule. Check the warning above the battlefield before playing another card. Kill VanCleef’s sapper to stop Ambush. Watch for a response to your legendary when Nefarian takes dragon form.
-- **Mythic difficulty** opens for the whole account after winning a Heroic expedition. Keep all your talents. Bosses retain their Heroic abilities. Elites and bosses have extra health and use Dread Ward every other turn. Remove the marked enemy’s Absorb or reach its HP before the end of that turn to avoid losing 15 HP.
+- **Heroic difficulty** opens for every class once the account has earned its first legendary. Equipping one is optional. Heroic is balanced with a legendary in mind. From Stranglethorn onward, enemies hit harder and have more health than in Normal. Hover over the boss on the map to see its special rule. Check the warning above the battlefield before playing another card. Kill VanCleef’s sapper to stop Ambush. Watch for a response to your legendary when Nefarian takes dragon form.
+- **Mythic difficulty** opens for the whole account after winning a Heroic expedition. Keep all your talents. Bosses retain their Heroic abilities. Elites and bosses have extra health and use Dread Ward every other turn. Remove the marked enemy’s Absorb or reach its HP before the end of that turn to avoid losing 13 HP.
 - **Heroic rewards** are earned separately by each class. Each zone has three relics to unlock with successive Heroic or Mythic wins against either boss. Previous Keystone rewards count toward these ranks. Existing Keystone expeditions can be finished.
 - **Account unlocks** add neutral cards, relics, potions and encounters to every class's pool on the first defeat of each zone boss.
 

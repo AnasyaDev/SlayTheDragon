@@ -96,9 +96,21 @@ return function(ns, Bots, SE)
     if hpRatio < 0.5 then return 2.2 end
     return 1.2
   end
-  -- Vol : une étape de moins vaut surtout quand les PV manquent (unités : 1 ≈ une potion).
+  -- Vol : la meilleure route parmi toutes les cases d'arrivée, contre la meilleure route à pied (une étape de plus,
+  -- donc sa récompense) ; une étape de moins vaut en plus quand les PV manquent (unités : 1 ≈ une potion).
   SE.EFFECT_VALUE.skipFloors = function(exp, e)
+    local n = e[2] or 1
+    local fly, walk
+    for _, id in ipairs(ns.Expedition.flightNodes(exp, n)) do
+      local v = SE.pathValue(exp, id)
+      if not fly or v > fly then fly = v end
+    end
+    for _, id in ipairs(ns.Map.nextNodes(exp.map, exp.node)) do
+      local v = SE.pathValue(exp, id)
+      if not walk or v > walk then walk = v end
+    end
+    if not fly or not walk then return 0 end
     local ratio = exp.hp / exp.maxHp
-    return ratio < 0.5 and 1.5 or 0.2
+    return (fly - walk) + (ratio < 0.5 and 1.5 or 0)
   end
 end

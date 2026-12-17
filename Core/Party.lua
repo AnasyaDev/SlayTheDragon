@@ -13,9 +13,10 @@ local HIT = { kind = "pet" }
 
 -- Les trois premières zones enseignent le groupe. Après les Wetlands,
 -- la progression suit la zone, sans cumul à chaque reprise.
-local growth = { stranglethorn = 3, swamp = 5, steppes = 6, blackrock = 7 }
-function P.maxHp(zone, i)
-  return health[i] + (growth[zone] or 0)
+local previousGrowth = { stranglethorn = 3, swamp = 5, steppes = 6, blackrock = 7 }
+local growth = { stranglethorn = 4, swamp = 8, steppes = 9, blackrock = 10 }
+function P.maxHp(zone, i, legacy)
+  return health[i] + ((legacy and previousGrowth or growth)[zone] or 0)
 end
 
 function P.init(c, opts)
@@ -24,7 +25,7 @@ function P.init(c, opts)
   for i = 1, 3 do
     local absent = opts.members and not opts.members[i] or false
     local dead = absent or (opts.dead and opts.dead[i]) or false
-    local maxHp = P.maxHp(c.zone, i)
+    local maxHp = P.maxHp(c.zone, i, not c.zoneScale)
     team[i] = { side = "ally", idx = i, uid = -i, name = names[i], dead = dead, absent = absent,
       hp = dead and 0 or maxHp, maxHp = maxHp, block = 0, st = {}, fresh = {} }
   end

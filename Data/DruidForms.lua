@@ -287,14 +287,13 @@ for key, resource in pairs(resources) do
     heart_of_the_wild = "Begin with the reserve for this form. Healing cards use the same reserve.",
     owlkin_frenzy = "Hits grant " .. resource .. " and the end-of-turn Absorb still applies.",
     natural_shapeshifter = "Start each combat with 1 extra " .. resource .. " per rank.",
-    living_seed = "Each heal grants 1 Absorb per rank.",
+    living_seed = "The first heal to restore HP each turn grants 1 Absorb per rank.",
     shapeshifters_ward = "Gain 1 Absorb on the first Druid card each turn.",
     master_shapeshifter = "Gain 1 " .. resource .. " on the second Druid card type change each turn.",
     survival_instincts = "Surviving a lethal hit keeps the current form.",
   }
   if key == "bear" or key == "moonkin" then
     notes.natural_shapeshifter = "Change Druid card type twice in a turn to gain 1 " .. resource .. " per rank, once per combat."
-    notes.living_seed = "Healing lost HP grants 1 Absorb per rank."
   end
   if key ~= "bear" then
     notes.mark_of_ursol = "Each Surge grants the Ironfur percentage of the points spent as Absorb."
@@ -302,7 +301,6 @@ for key, resource in pairs(resources) do
     notes.idol_of_brutality = "Attack hits deal 2 more in this form."
   end
   if key ~= "moonkin" then
-    notes.moonglow = "End of turn: gain 1 Absorb."
     notes.balance = "End of turn: deal 1 to all."
   end
   if key ~= "cat" then notes.feral = "The first Druid card each turn grants 1 " .. resource .. "." end
@@ -310,7 +308,6 @@ for key, resource in pairs(resources) do
     notes.lifebloom = "Regen still grants Frenzy when Pulverize prevents its healing."
     notes.feral = "The first Druid card type change each turn grants 1 Frenzy."
     notes.shapeshifters_ward = "Gain 1 Absorb on the first Druid card type change each turn."
-    notes.living_seed = "The first heal to restore HP each turn grants 1 Absorb per rank."
   end
   if key == "tree" then
     -- Un compte Restauration peut encore avoir l'histoire Farouche à faire.
@@ -319,8 +316,8 @@ for key, resource in pairs(resources) do
     notes.king_of_the_jungle = nil
     notes.idol_of_ferocity = "Draw 1 on every Surge."
     notes.idol_of_rejuvenation = "Tree cards give the Druid 3 Absorb."
-    notes.living_seed = "Gain 1 Absorb per rank on healing and at the end of the turn."
     notes.restoration = "Regen +1. Targeted companion heals give Bond +3 (+2 to Moonkin)."
   end
+  notes.moonglow = "End of turn: gain 1 Absorb if you changed Druid card type this turn."
   D.formNotes[key] = notes
 end

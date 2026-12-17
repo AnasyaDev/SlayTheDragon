@@ -272,6 +272,12 @@ function C.restore()
   C.restoreNote = nil
   local db = ns.Persist.db
   local exp = db and db.current
+  if db and db.tutorial and not exp then C.ui.class = db.tutorial.selected end
+  local loss = db and db.tutorial and db.tutorial.loss
+  if loss and not exp and db.journal[#db.journal] then
+    C.ending = { entry = db.journal[#db.journal], summary = {
+      xp = loss.xp, levelBefore = loss.levelBefore, levelAfter = loss.level } }
+  end
   if exp then
     local ok, why = C.validateExpedition(exp)
     if not ok then
@@ -294,9 +300,11 @@ end
 -- (id) ou nil / "none" (docs/quetes.md, « Voie de départ »).
 function C.start(class, mode, seed, path)
   local db = ns.Persist.db
-  local exp, why = Save.start(db, { seed = seed or C.makeSeed(), class = class, mode = mode, path = path },
+  local exp, why = Save.start(db, { seed = seed or C.makeSeed(), class = class, mode = mode, path = path,
+    tutorialFight = ns.Tutorial.training(db, class, mode, path) },
     { date = C.date(), addon = C.addonVersion() })
   if not exp then return false, why end
+  ns.Tutorial.started(db, exp)
   ns.Defeat.enable(exp)
   C.ending, C.ended, C.ui.view, C.arrival = nil, nil, nil, nil
   ns.Persist.talentNotice = nil -- ligne « You have N talent points to spend. » de l'accueil : vue
@@ -311,6 +319,7 @@ function C.finish()
   local summary, entry = Save.finish(db, C.date())
   if summary then
     C.ending = { summary = summary, entry = entry, review = review }
+    ns.Tutorial.finished(db, entry, summary)
     if entry.result == "won" then
       local victory = { kind = "victory", entry = entry }
       if C.ended then C.ended.arrival = victory else C.arrival = victory end
@@ -322,6 +331,7 @@ function C.abandon()
   local db = ns.Persist.db
   if not db.current then return false end
   local summary, entry = Save.abandon(db, C.date())
+  if entry then ns.Tutorial.finished(db, entry, summary) end
   C.ending = summary and { summary = summary, entry = entry } or nil
   C.ended, C.ui.view, C.arrival = nil, nil, nil
   notify("step")
@@ -341,8 +351,10 @@ function C.act(a)
   local q = exp.quest
   local chapter = q and q.status == "active" and q.chapter
   local added = exp.stats.cardsAdded
+  local played = c and a[1] == "play" and c.hand[a[2]]
   local ok, why = Save.act(ns.Persist.db, a)
   if not ok then return false, why end
+  ns.Tutorial.acted(ns.Persist.db, a, played and played.id, c)
   -- boss battu, zone atteinte : reportés tout de suite dans la méta (épique, commun, expérience, drapeaux)
   Save.settle(ns.Persist.db)
   -- Uniquement les transitions réellement jouées. L'interface consomme
@@ -420,6 +432,8 @@ local function navigate(where)
   if where == "back" then
     C.ui.view = nil
   elseif where == "new" then
+    local s = C.db().tutorial
+    if s.loss then s.loss, s.phase, s.seen.death = nil, nil, true end
     C.ending, C.ui.view = nil, nil
   elseif where == "defeat" and C.ending and C.ending.review and not C.ended then
     C.ui.view = where
@@ -478,6 +492,7 @@ function C.choose(id)
   if not exp or browsing then
     if verb == "class" and ns.Classes[arg] and not exp then
       C.ui.class = arg
+      ns.Tutorial.selected(ns.Persist.db, arg)
     elseif verb == "pclass" and ns.Classes[arg] then
       C.ui.progressClass = arg
     elseif verb == "ptab" and (arg == "zones" or arg == "cards" or arg == "talents" or arg == "stories" or arg == "collection") then
@@ -693,6 +708,7 @@ function C.runInfo()
   -- act : zone en cours et sa place dans la campagne (« Duskwood · 2/7 »)
   return { class = exp.class, hp = hp, maxHp = maxHp, gold = exp.gold, deck = X.shownDeck(exp), floor = exp.floor,
     floors = exp.map and exp.map.floors, relics = exp.relics, key = exp.key or 0, mode = exp.mode, zone = exp.zone, bossId = ns.Bosses.id(exp),
+    legacyBalance = not exp.progression,
     affixes = exp.affixes or {}, act = X.campaignName(exp), phenomenon = ns.Roads.phenomenon(exp) }
 end
 
@@ -890,7 +906,7 @@ local function startStep()
   opts[#opts + 1] = { id = "mode:normal", group = "mode", label = "Normal", selected = st.mode == "normal",
     text = "Travel through seven zones and discover class stories." }
   opts[#opts + 1] = { id = "mode:heroic", group = "mode", label = "Heroic", selected = st.mode == "heroic",
-    text = "Each boss has a new ability. Defeat it to unlock relics for this class.",
+    text = "Bosses gain abilities. Enemies grow stronger from Stranglethorn onward. Defeat bosses to unlock class relics.",
     disabled = not st.heroicOpen, reason = "Unlock your first legendary card to play Heroic." }
   opts[#opts + 1] = { id = "mode:mythic", group = "mode", label = "Mythic", selected = st.mode == "mythic",
     text = ns.Mythic.description, disabled = not st.mythicOpen, reason = C.reasonText("mythic locked") }
@@ -1331,6 +1347,7 @@ local function mapStep(exp)
     phenomenon = ns.Roads.phenomenon(exp), secret = secret,
     clue = exp.secretAvailable and exp.floor < 2,
     text = text, nodes = nodes, options = opts, affixes = exp.affixes, key = exp.key, mode = exp.mode, heroic = rule, zone = exp.zone,
+    legacyBalance = not exp.progression,
     bossId = bossId, bossName = bossId and ns.Enemies[bossId].name, bossTip = ns.Bosses.tips[bossId],
     floor = exp.floor, floors = floors, class = exp.class }
 end
@@ -1621,8 +1638,10 @@ end
 local function talentEpicStep(exp)
   local avail = available(exp)
   local opts = {}
+  local level = X.modify(exp, "startEpicLevel", 0)
   for i, id in ipairs(exp.talentEpics) do
-    opts[#opts + 1] = actionOption(avail, { id = "talentEpic:" .. i, card = { id = id, up = false }, epic = true })
+    local up = ns.Card.upValue(math.min(level, ns.Card.tiers(id)))
+    opts[#opts + 1] = actionOption(avail, { id = "talentEpic:" .. i, card = { id = id, up = up }, epic = true })
   end
   opts[#opts + 1] = actionOption(avail, { id = "skipTalentEpic", label = "Skip" })
   local left = exp.talentEpicsLeft or 1

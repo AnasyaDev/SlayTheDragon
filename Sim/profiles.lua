@@ -13,15 +13,35 @@ local profiles = {
   mythic = { mode = "mythic", share = 100 },
   veteran = { mode = "heroic", share = 100 },
 }
-local function rows(profile)
+-- without : ajouter, pour chaque spécialisation d'une voie, la même spécialisation sans légendaire
+-- (ligne « none_<spec> », légendaire absente : comparaison appariée, mêmes graines).
+local function rows(profile, without, only)
+  local filter = "," .. only .. ","
+  local function matches(class, id)
+    return only == "all" or filter:find("," .. class .. ",", 1, true)
+      or filter:find("," .. id .. ",", 1, true)
+  end
   local list = {}
   if profile.fresh then
-    for class in pairs(ns.Classes) do list[#list+1] = { class = class, id = "-" } end
+    for class in pairs(ns.Classes) do
+      if matches(class, "-") then list[#list+1] = { class = class, id = "-" } end
+    end
   else
+    local seen = {}
     for _, q in pairs(ns.Quests) do
       for _, id in ipairs(q.legendaries) do
         local spec = id == "druid_of_the_moon" and "balance" or q.spec
-        list[#list+1] = { class = q.class, id = id, spec = spec }
+        local selected = matches(q.class, id)
+        if selected then
+          list[#list+1] = { class = q.class, id = id, spec = spec, legendary = id }
+        end
+        local key = q.class .. ":" .. spec
+        -- Filtrer les voies avant de dédupliquer leurs témoins (Griffe et Croc
+        -- partagent la spécialisation Feral). Accepter aussi un témoin seul.
+        if without and not seen[key] and (selected or matches(q.class, "none_" .. spec)) then
+          seen[key] = true
+          list[#list+1] = { class = q.class, id = "none_" .. spec, spec = spec }
+        end
       end
     end
   end
@@ -40,6 +60,7 @@ local function career(opts, attempts, add)
   opts.account, opts.legendary = meta, nil
   for attempt = 1, attempts do
     opts.seed = base + (attempt - 1) * 1000003
+    opts.tutorialFight = attempt == 1 and "intro" or nil
     for i = ns.Meta.spent(meta, class) + 1, ns.Meta.talentPoints(meta, class) do
       assert(ns.Meta.learn(meta, class, order[i], spec or T.tree(class).bot.spec))
     end
@@ -47,6 +68,9 @@ local function career(opts, attempts, add)
     assert(exp.result == "won" or exp.result == "lost", "Campagne interrompue "..opts.seed)
     add("attempt", attempt)
     add("level", attempt, ns.Meta.levelOf(meta, class))
+    add("zoneReached", attempt, ns.Zone.order(exp.zone))
+    add("talentsSpent", attempt, ns.Meta.spent(meta, class))
+    if opts.legendary then add("equipped", attempt) end
     ns.Meta.record(meta, exp)
     if not opts.legendary and ns.Meta.heroicOpen(meta) then
       for _, id in ipairs(ns.Quest.stories(class)) do
@@ -75,9 +99,9 @@ end
 
 local function simulate(profile, row, bosses, omit, first, last, seed)
   local opts = { class = row.class, mode = profile.mode, bot = "human", pick = "rated",
-    bosses = bosses, quest = profile.fresh == true, level = 1, zones = 0 }
+    human = { skill = 0.5 }, bosses = bosses, quest = profile.fresh == true, level = 1, zones = 0 }
   if not profile.fresh then
-    opts.level, opts.zones, opts.questDone, opts.legendary = 7, 7, 3, row.id
+    opts.level, opts.zones, opts.questDone, opts.legendary = 7, 7, 3, row.legendary
     if profile.share > 0 then
       opts.talents, opts.spec = T.fromShare(row.class, profile.share, row.spec)
       assert(opts.spec == row.spec, "Spécialisation absente "..row.id)
@@ -216,12 +240,8 @@ local function simulate(profile, row, bosses, omit, first, last, seed)
 end
 
 local profile = assert(profiles[arg[1]])
-local filter = ","..arg[2]..","
-local selected = 0
-for _, row in ipairs(rows(profile)) do
-  if filter == ",all," or filter:find(","..row.class..",",1,true) or filter:find(","..row.id..",",1,true) then
-    simulate(profile, row, arg[3], arg[4], tonumber(arg[5]), tonumber(arg[6]), tonumber(arg[7]))
-    selected = selected + 1
-  end
+local selected = rows(profile, arg[8] == "without", arg[2])
+assert(#selected > 0, "Aucune voie sélectionnée")
+for _, row in ipairs(selected) do
+  simulate(profile, row, arg[3], arg[4], tonumber(arg[5]), tonumber(arg[6]), tonumber(arg[7]))
 end
-assert(selected > 0, "Aucune voie sélectionnée")

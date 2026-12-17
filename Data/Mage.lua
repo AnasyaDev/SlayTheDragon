@@ -683,7 +683,7 @@ local MAGE_EPIC_ADVICE = {
 -- heuristic, clé 0 ; à 52 avec Fireball 10, 84 à 85 % (300 expéditions, deux graines). Les Arcane
 -- Charges valent à elles seules ~16 points (à 60 PV, sans leur bonus : 78 %) : à revoir à l'équilibrage fin.
 ns.Classes.mage = {
-  id = "mage", name = "Mage", order = 4, hp = 42,
+  id = "mage", name = "Mage", order = 4, hp = 43, legacyHp = 42,
   resource = { id = "arcane", cap = 4, keep = true },
   deck = {
     "frostbolt", "frostbolt", "frostbolt",

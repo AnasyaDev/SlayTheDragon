@@ -580,7 +580,7 @@ relic("hollow_soulstone", {
 -- Classe ------------------------------------------------------------------------------------------------
 
 ns.Classes.warlock = {
-  id = "warlock", name = "Warlock", order = 7, hp = 70,
+  id = "warlock", name = "Warlock", order = 7, hp = 60, legacyHp = 70,
   -- Soul Shards gardés d'un tour à l'autre (0 au début de chaque combat : ClassRules.warlock.init)
   resource = { id = "shards", cap = 5, keep = true },
   deck = {

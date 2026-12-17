@@ -459,7 +459,12 @@ return function(T)
   clickOption("go")
   st, scr = UI().step, UI().current
   local epics = {}
-  for _, o in ipairs(st.options or {}) do if o.card then epics[#epics + 1] = o.card.id end end
+  for _, o in ipairs(st.options or {}) do
+    if o.card then
+      epics[#epics + 1] = o.card.id
+      check("Aperçu de l'épique améliorée " .. o.card.id, ns.Card.level(o.card) == 2)
+    end
+  end
   check("Veteran's Arsenal : choix d'une épique au départ (grille, « Skip »), un seul choix",
     kind() == "talentEpic" and UI().current == UI().screens.deck and #epics == 3
     and st.title == "Veteran's Arsenal: choose an epic card" and button("skipTalentEpic").label._text == "Skip",
@@ -478,7 +483,8 @@ return function(T)
   local first = epics[2]
   H.click(button("talentEpic:2"))
   check("après l'épique : le bibelot au choix (zone 3 gagnée), l'épique prise au deck",
-    kind() == "startRelic" and ns.Expedition.epicCount(EXP()) == 1 and EXP().deck[#EXP().deck].id == first,
+    kind() == "startRelic" and ns.Expedition.epicCount(EXP()) == 1 and EXP().deck[#EXP().deck].id == first
+      and ns.Card.level(EXP().deck[#EXP().deck]) == 2,
     tostring(kind()))
   clickOption("skipStartRelic")
   check("puis la carte", kind() == "map", tostring(kind()))

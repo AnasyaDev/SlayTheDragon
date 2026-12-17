@@ -180,7 +180,7 @@ ns.Talent.define("rogue", {
     order = {
       "toughness", "toughness", "toughness", "opportunity", "opportunity",
       "lightning_reflexes", "lightning_reflexes", "deeper_stratagem", "deeper_stratagem", "deeper_stratagem",
-      "provisions", "combat_readiness", "specialization", "vile_poisons", "lightning_reflexes",
+      "specialization", "provisions", "combat_readiness", "vile_poisons", "lightning_reflexes",
       "elusiveness", "initiative", "field_medic", "relentless_strikes", "relentless_strikes",
       "veterans_arsenal", "veterans_arsenal", "cheat_fate", "cheat_fate",
     },

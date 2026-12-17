@@ -1,5 +1,7 @@
 # Arbres de talents — fiche de conception
 
+Les valeurs de cette fiche datent de la conception initiale. Voir les [règles actuelles de progression](progression.md#règles-des-nouvelles-expéditions) pour Provisions, Field Medic, Veteran's Arsenal et les interactions des talents avec les légendaires.
+
 **Arbres codés** (19/11/2026) pour les six classes (`Data/Talents/`, contrat du socle : § 17) et **recalés ensemble**
 le 19/11/2026 sur la courbe décidée par le joueur (§ 3 ; mesures : `docs/equilibrage.md`, « Talents : recalage
 d'ensemble »). Fiche d'origine : proposition du 19/11/2026. Elle s'appuie sur la méta d'aujourd'hui (`Core/Meta.lua`,

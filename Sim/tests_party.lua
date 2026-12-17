@@ -159,7 +159,7 @@ end
 for j, zone in ipairs(ns.Zone.ORDER) do
   local c = lateBattle("heavy", zone)
   for i, hp in ipairs({ 16, 10, 12 }) do
-    local maxHp = hp + ({ 0, 0, 0, 3, 5, 6, 7 })[j]
+    local maxHp = hp + ({ 0, 0, 0, 4, 8, 9, 10 })[j]
     check(c.party[i].maxHp == maxHp and c.party[i].hp == (i == 1 and 0 or maxHp), zone .. " HP")
   end
   check(C.clone(c).party[2].maxHp == c.party[2].maxHp, zone .. " clone")
@@ -169,7 +169,14 @@ check(P.preview(high).hp[2] == 2 and not (high.stats.zone or {}).party_full_blac
 C.endTurn(high)
 check(high.party[2].hp == 2 and not high.party[2].dead and high.stats.zone.party_full_blackrock == 1, "survive hit")
 P.heal(high, high.party[2], 30)
-check(high.party[2].hp == 17, "late heal capped")
+check(high.party[2].hp == 20, "late heal capped")
+for j=4,7 do
+  local zone = ns.Zone.ORDER[j]
+  local strong = C.new({ class="druid", zone=zone, mode="heroic", deck={}, encounter={"heavy"},
+    party={dead={true}} })
+  C.endTurn(strong)
+  check(strong.party[2].hp > 0 and not strong.party[2].dead, zone .. " heroic heavy")
+end
 local low = lateBattle("smash", "westfall")
 C.endTurn(low)
 check(low.stats.zone.party_oneshot_westfall == 1 and not low.stats.zone.party_burst_westfall, "single lethal hit")

@@ -1,6 +1,6 @@
 -- Chargement de SlayTheDragonDB et options de l'interface.
 -- Le format de la sauvegarde appartient à Core/Save.lua (migrations, validation, quarantaine,
--- journal) ; l'interface n'y ajoute qu'un champ `options`, que Save garde tel quel.
+-- journal). Save conserve aussi les options et la progression du tutoriel.
 -- L'expédition en cours (db.current) est modifiée sur place par Core/Expedition.lua :
 -- rien à recopier après une action. WoW écrit le fichier au /reload, à la déconnexion
 -- et à la fermeture normale du client.
@@ -17,6 +17,7 @@ Persist.DEFAULT_OPTIONS = {
   scale = 1.15,
   speed = 1.0,         -- multiplicateur de vitesse des animations
   fast = false,        -- mode rapide : animations quasi instantanées
+  reducedGuide = false,
   decor = true,        -- décor illustré (illustrations validées seulement) ; faux = toujours peint
   artChecks = {},      -- verdicts de /slay scenery test : tostring(fichier) -> true (validé) | false (refusé)
   minimap = { hide = false, angle = 215 },
@@ -60,6 +61,7 @@ function Persist.init()
   db.options.zoom, db.options.zoomSlow = nil, nil
   fillDefaults(db.options, Persist.DEFAULT_OPTIONS)
   Persist.db = db
+  ns.Tutorial.init(db)
   return db, note
 end
 

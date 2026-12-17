@@ -615,7 +615,7 @@ end
 
 -- Définition de classe (contrat : docs/classes.md).
 ns.Classes.priest = {
-  id = "priest", name = "Priest", order = 1, hp = 36,
+  id = "priest", name = "Priest", order = 1, hp = 42, legacyHp = 36,
   -- Insanity : sans plafond, gardée d'un tour à l'autre (GDD, décision du 11/11/2026)
   resource = { id = "insanity", cap = nil, keep = true },
   deck = {

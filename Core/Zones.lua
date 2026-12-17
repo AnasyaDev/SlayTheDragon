@@ -45,11 +45,21 @@ end
 -- (artificiel) : c'est le cumul de plusieurs épiques qui doit passer le mur (Expedition.EPIC.max ;
 -- docs/equilibrage.md). Code de lecture gardé, inerte. Seul endroit à régler ; la simulation les remplace sans
 -- recoder : `zonehp=stranglethorn:1.3,swamp:1.4 zonedmg=… zoneepichp=… zoneepicdmg=…` (Sim/sim.lua).
-Z.HARD = {
+-- Les anciens combats et enregistrements conservent leurs coefficients.
+Z.legacyHard = {
   stranglethorn = { hp = 1.45, dmg = 1.45 },
   swamp = { hp = 1.8, dmg = 1.8 },
   steppes = { hp = 1.9, dmg = 1.9 },
   blackrock = { hp = 1.9, dmg = 1.9 },
+}
+
+-- Progression des adversaires à partir de la quatrième zone. Le calcul est
+-- commun aux intentions et aux coups réels, quelle que soit la classe jouée.
+Z.HARD = {
+  stranglethorn = { hp = 1.55, dmg = 1.55, heroic = { hp = 1.7, dmg = 1.65 } },
+  swamp = { hp = 2.05, dmg = 2, heroic = { hp = 2.2, dmg = 2.1 } },
+  steppes = { hp = 2.2, dmg = 2.2, heroic = { hp = 2.4, dmg = 2.3 } },
+  blackrock = { hp = 2.32, dmg = 2.25, heroic = { hp = 2.55, dmg = 2.4 } },
 }
 
 function Z.get(id)

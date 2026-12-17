@@ -1654,6 +1654,10 @@ function Reward:Collect(kind, silent)
   end
   if not obj:IsShown() or not hold[kind] then return end
   hold[kind] = nil
+  if kind == "gold" and not silent and Controller.db().tutorial.phase == "gold" then
+    ns.Tutorial.advance(Controller.db())
+    ns.TutorialOverlay.refresh()
+  end
   if kind == "potion" then hold.potionSlot = nil end
   W.sound(kind == "gold" and "coin" or "pick")
   local x, y = obj.cx or 0, obj.cy or 0
@@ -2164,8 +2168,8 @@ local function nodeButton(self, i)
       tt:AddLine(rule.text, 1, 1, 1, true)
     end
     if self.step.mode == "mythic" and node and (node.kind == "boss" or node.kind == "elite" or node.secret) then
-      tt:AddLine(ns.ZoneView.wardTitle(self.step.zone, self.step.bossId), 0.82, 0.6, 1, true)
-      tt:AddLine(ns.Mythic.text, 1, 1, 1, true)
+      tt:AddLine(ns.ZoneView.wardTitle(self.step.zone, self.step.bossId, self.step.legacyBalance), 0.82, 0.6, 1, true)
+      tt:AddLine(ns.Mythic.wardText(self.step.legacyBalance), 1, 1, 1, true)
     end
   end, "ANCHOR_TOP")
   b.onEnterExtra = function(btn)
@@ -2339,7 +2343,7 @@ end
 function Map:Show(step)
   self.step = step
   local exp = Controller.exp()
-  ns.PartyView.map(self, exp and exp.party, exp and exp.zone)
+  ns.PartyView.map(self, exp and exp.party, exp and exp.zone, exp and not exp.progression)
   UI.setStage({ scene = false, board = false })
   -- étapes accessibles connues : préchargement des modèles de la prochaine scène possible
   Scene.preload(Scene.nextNeeds(Controller.exp()))
@@ -3208,6 +3212,7 @@ function DV:Open(kind)
   self.kind = kind
   self.reset = true
   self.frame:Show()
+  ns.TutorialOverlay.hide()
   self:Refresh()
   W.sound("card")
   return true
@@ -3218,6 +3223,8 @@ function DV:Close()
   for _, card in ipairs(self.cards) do W.hideCard(card) end
   self.frame:Hide()
   self.kind = nil
+  ns.TutorialOverlay.helping = nil
+  if UI.isShown() and UI.current.frame:IsShown() then ns.TutorialOverlay.refresh() end
   if GameTooltip then GameTooltip:Hide() end
 end
 
@@ -3334,6 +3341,7 @@ function EC:Open(id, swap)
   -- épique améliorée (palier 1 à 3) : ses améliorations ne passent pas à la nouvelle
   self.lost:SetText(ns.Card.level(swap.old.up) > 1 and "The upgrades are lost." or "The upgrade is lost.")
   if swap.old.up then self.lost:Show() else self.lost:Hide() end
+  ns.TutorialOverlay.hide()
   self.frame:Show()
   W.sound("card")
   return true
@@ -3343,6 +3351,7 @@ function EC:Close()
   if not self:IsShown() then return end
   for _, c in ipairs(self.cards) do W.hideCard(c) end
   self.frame:Hide()
+  if UI.isShown() and UI.current.frame:IsShown() then ns.TutorialOverlay.refresh() end
   if GameTooltip then GameTooltip:Hide() end
 end
 

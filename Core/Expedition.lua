@@ -215,6 +215,7 @@ end
 -- rewardCards (v = 3, genre : cartes offertes par une récompense de combat), zoneHeal (v = X.ZONE_HEAL : part des
 -- PV max soignée au passage d'une zone), startMaxHp (v = PV de la classe), startGold (v = X.START_GOLD),
 -- startEpics (v = 0 : épiques choisies au départ parmi celles des zones gagnées ; talents seulement, au départ),
+-- startEpicLevel (v = 0 : niveau initial de l'épique choisie dans l'arsenal),
 -- startEpicOffer (v = 0 : toutes les épiques proposables ; k > 0 : k tirées au hasard parmi elles).
 function X.modify(exp, name, v, a, b, d)
   local zr = zoneRuns(exp)
@@ -748,13 +749,19 @@ local function placeNodeKinds(exp)
   local rng = Rng.stream(exp.seed, "nodes:" .. tostring(exp.act))
   for _, kind in ipairs(kinds) do
     local def = X.NODE_KINDS[kind]
-    if Rng.float(rng) < (def.chance or 1) then
+    local chance, last = def.chance or 1, def.maxFloor or Map.FLOORS - 1
+    -- Avant les nouvelles routes, le placement du griffon consommait aussi
+    -- le tirage de sa case. Il faut le garder pour les cases suivantes.
+    if kind == "gryphon_master" and not exp.gryphonRoutes then
+      chance, last = 1, Map.FLOORS - 1
+    end
+    if Rng.float(rng) < chance then
       local repl = {}
       for _, k in ipairs(def.replaces or { "event" }) do repl[k] = true end
       for _ = 1, (def.count or 1) do
         local cands = {}
         for _, node in ipairs(exp.map.nodes) do
-          if repl[node.kind] and node.floor >= (def.minFloor or 3) and node.floor <= (def.maxFloor or Map.FLOORS - 1) then
+          if repl[node.kind] and node.floor >= (def.minFloor or 3) and node.floor <= last then
             cands[#cands + 1] = node
           end
         end
@@ -1018,6 +1025,7 @@ local function startFight(exp, kind, pool, reward, extra)
   local opts = { seed = seed, class = exp.class, hp = exp.hp, maxHp = exp.maxHp, deck = exp.deck,
     encounter = list[idx], relics = exp.relics, potions = U.copy(exp.potions), affixes = exp.affixes,
     stats = exp.combatStats, quiet = exp.quiet, zone = exp.zone, kind = kind, mode = exp.mode,
+    legacyBalance = not exp.progression,
     mods = extra and extra.mods or nil, start = exp.nextCombat, tally = X.wantsTally(exp) or nil,
     -- talents figés au départ (copies : l'état du combat est sauvegardé dans exp, sans table partagée)
     talents = exp.talents and U.copy(exp.talents) or nil,
@@ -1027,6 +1035,8 @@ local function startFight(exp, kind, pool, reward, extra)
   local weather = ns.Roads.phenomenon(exp)
   opts.phenomenon = weather ~= nil
   opts.weatherRule = weather and weather.rule
+  opts.tutorial = exp.tutorialFight ~= nil
+  exp.tutorialFight = nil
   X.fire(exp, "onFightStart", exp.fight, opts)
   exp.combat = Combat.new(opts)
   if exp.combat.result then endFight(exp) end
@@ -1261,7 +1271,7 @@ X.EFFECTS.nextCombat = {
 }
 
 -- { "skipFloors", n } : la prochaine étape choisie sur la carte est à n + 1 étapes (Gryphon Master :
--- « Fly ahead ») ; les nœuds atteignables sont ceux reliés aux nœuds sautés (X.nextNodes).
+-- « Fly ahead ») ; toutes les cases de cette étape sont atteignables, reliées ou non (X.flightNodes).
 X.EFFECTS.skipFloors = {
   check = function(exp, e)
     local node = exp.node and exp.map.nodes[exp.node]
@@ -1278,23 +1288,43 @@ X.EFFECTS.chain = {
   apply = function(exp, e, roll, ctx) ctx.follow = { kind = "event", id = e[2] } end,
 }
 
--- Nœuds accessibles maintenant : successeurs du nœud courant ; après un vol (exp.skip = n), les
--- successeurs des nœuds sautés, n étapes plus loin.
-function X.nextNodes(exp)
-  local list = Map.nextNodes(exp.map, exp.node)
-  local skip = exp.skip or 0
-  for _ = 1, skip do
-    local seen, nx = {}, {}
-    for _, id in ipairs(list) do
-      for _, n2 in ipairs(exp.map.nodes[id].next) do
-        if not seen[n2] then seen[n2] = true nx[#nx + 1] = n2 end
+-- Cases d'arrivée d'un vol de n étapes (Gryphon Master : « Fly ahead ») : toutes les cases de l'étape située
+-- n + 1 étapes après la case courante, reliées ou non au chemin parcouru (le vol choisit la route).
+function X.flightNodes(exp, n)
+  -- Les anciennes expéditions ne pouvaient changer de branche en vol.
+  -- Conserver aussi l'ordre des destinations pour la couronne secrète.
+  if not exp.gryphonRoutes then
+    local list = Map.nextNodes(exp.map, exp.node)
+    for _ = 1, n or 1 do
+      local seen, nx = {}, {}
+      for _, id in ipairs(list) do
+        for _, to in ipairs(exp.map.nodes[id].next) do
+          if not seen[to] then seen[to] = true nx[#nx + 1] = to end
+        end
       end
+      if #nx == 0 then break end
+      table.sort(nx)
+      list = nx
     end
-    table.sort(nx)
-    if #nx == 0 then break end
-    list = nx
+    return list
   end
+  local node = exp.node and exp.map.nodes[exp.node]
+  local floor = (node and node.floor or 0) + (n or 1) + 1
+  local list = {}
+  for _, nd in ipairs(Map.floorNodes(exp.map, floor)) do list[#list + 1] = nd.id end
+  table.sort(list)
   return list
+end
+
+-- Nœuds accessibles maintenant : successeurs du nœud courant ; après un vol (exp.skip = n), toutes les cases
+-- n + 1 étapes plus loin (X.flightNodes).
+function X.nextNodes(exp)
+  local skip = exp.skip or 0
+  if skip > 0 then
+    local list = X.flightNodes(exp, skip)
+    if #list > 0 then return list end
+  end
+  return Map.nextNodes(exp.map, exp.node)
 end
 
 -- Groupe d'un combat de rencontre tiré à l'entrée (fight avec group = true) : { pool, idx, names }.
@@ -1466,6 +1496,9 @@ function X.eventOptions(exp)
         hidden = ch.hidden and true or false, disabled = not ok or nil,
         reason = not ok and (X.EVENT_REASONS[why] or why) or nil,
         chosen = exp.event.chosen == i or nil }
+      if ev == ns.Events.gryphon_master and not exp.gryphonRoutes and i == 1 then
+        list[#list].outcome = "Pay 30g, skip the next step"
+      end
       if exp.event.offer then
         local opt, id = list[#list], exp.event.offer[i]
         if id then
@@ -1613,6 +1646,8 @@ local function enterNode(exp, id)
   local k = node.kind
   if id == gate then
     openEvent(exp, ns.Roads.secrets[exp.zone].event)
+  elseif exp.tutorialFight == "intro" and k == "combat" and exp.act == 1 and exp.floor == 1 then
+    startFight(exp, k, "tutorial", nil, { group = { "time_echo" } })
   elseif k == "combat" or k == "elite" or k == "boss" then
     startFight(exp, k)
   elseif k == "campfire" then
@@ -1656,6 +1691,8 @@ function X.new(opts)
   local class = opts.class or "priest"
   local cdef = ns.Classes[class]
   if not cdef then error("unknown class: " .. tostring(class)) end
+  local progression = opts.progression ~= false
+  local baseHp = not progression and cdef.legacyHp or cdef.hp
   local unlock = opts.unlocks or {}
   local key = opts.key or 0
   if opts.mode and (key ~= 0 or not ns.Meta.modeName(opts.mode)) then error("invalid mode") end
@@ -1673,13 +1710,16 @@ function X.new(opts)
     version = X.VERSION, seed = seed, class = class, zone = zone, key = key, mode = opts.mode,
     startZone = zone, lastZone = lastZone, beaten = {}, bosses = opts.bosses or "mixed",
     roads = opts.roads ~= false,
+    tutorialFight = opts.tutorialFight or nil,
+    progression = progression or nil,
+    gryphonRoutes = opts.gryphonRoutes ~= false or nil,
     weatherStories = opts.roads ~= false and opts.weatherStories ~= false,
     journeys = opts.journeys ~= false and ns.Journeys.enabled,
     affixes = ns.Meta.affixesFor(key),
     unlock = { level = unlock.level or 1, common = unlock.common or 0, won = U.copyMap(unlock.won or {}) },
     -- act : rang de la zone en cours dans l'expédition (1 = la zone de départ) ; acts : zones à traverser
     acts = (zo and lo) and (lo - zo + 1) or 1, act = 0, floor = 0,
-    hp = cdef.hp, maxHp = cdef.hp, gold = X.START_GOLD,
+    hp = baseHp, maxHp = baseHp, gold = X.START_GOLD,
     deck = {}, relics = {}, potions = {},
     removals = 0, combatsInAct = 0, lastEnc = {}, seenEvents = {}, relicState = {},
     -- Drapeaux de compte : copie figée au départ (conditions) et drapeaux posés pendant
@@ -1800,7 +1840,7 @@ H.start = {
     local list = exp.talentEpics
     local id = list and list[a[2] or 0]
     if not id then return false, "index" end
-    X.addCard(exp, id, nil, true) -- sans plafond, comme une épique imposée
+    X.addCard(exp, id, X.modify(exp, "startEpicLevel", 0), true)
     exp.stats.cardsAdded = exp.stats.cardsAdded - 1
     table.remove(list, a[2])
     exp.talentEpicsLeft = exp.talentEpicsLeft - 1
@@ -2079,6 +2119,11 @@ H.transit = {
 
 -- Actions possibles dans toutes les phases (sauf « done » ; jeter une potion : hors combat).
 local COMMON = {
+  skipTutorial = function(exp)
+    if not exp.tutorialFight then return false, "action" end
+    exp.tutorialFight = nil
+    return true
+  end,
   discardPotion = function(exp, a)
     if exp.phase == "combat" then return false, "phase" end
     local s = a[2] or 0

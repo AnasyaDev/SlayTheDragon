@@ -627,7 +627,7 @@ relic("shadowfang", {
 -- Classe ------------------------------------------------------------------------
 
 ns.Classes.rogue = {
-  id = "rogue", name = "Rogue", order = 3, hp = 57,
+  id = "rogue", name = "Rogue", order = 3, hp = 62, legacyHp = 57,
   resource = { id = "combo", cap = 5, keep = true },
   -- 5 Sinister Strike, 3 Feint (décision du joueur, 12/11/2026 : Parry annulait presque tous les coups des
   -- normaux avec 4 Feint). Le deck tue plus vite sans perdre plus de PV : les PV n'ont pu monter que de

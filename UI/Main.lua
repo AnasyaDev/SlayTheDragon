@@ -189,6 +189,8 @@ local function buildBand(host, place)
   UI.closeButton = close
   local gear = W.button(band, "Menu", 62, 22, function() UI.toggleOptions() end, "red", 12.5)
   gear:SetPoint("CENTER", band, "RIGHT", -72, 0)
+  UI.helpButton = W.button(band, "?", 26, 22, function() ns.TutorialOverlay.help() end, "gold", 15)
+  UI.helpButton:SetPoint("CENTER", band, "RIGHT", -119, 0)
   UI.gear = gear
 
   -- emplacements de potion : 3, jusqu'à 4 avec Herb Pouch (#exp.potions) ; calés à droite (UI.refreshInfo)
@@ -196,7 +198,7 @@ local function buildBand(host, place)
   UI.POTION_SLOTS_MAX = 4
   for i = 1, UI.POTION_SLOTS_MAX do
     local b = W.iconButton(band, BAND_SLOT, "square")
-    b:SetPoint("CENTER", band, "RIGHT", -124 - (3 - i) * 29, 0)
+    b:SetPoint("CENTER", band, "RIGHT", -152 - (3 - i) * 29, 0)
     b.slot = i
     b:SetScript("OnClick", function(self, button) UI.clickPotion(self, button) end)
     if i > 3 then b:Hide() end
@@ -457,7 +459,7 @@ function UI.refreshInfo()
     local id = potions and potions[i]
     if heldPotion and id == heldPotion and i == hold.potionSlot then id = nil end
     b:ClearAllPoints()
-    b:SetPoint("CENTER", UI.band, "RIGHT", -124 - (nSlots - i) * 29, 0)
+    b:SetPoint("CENTER", UI.band, "RIGHT", -152 - (nSlots - i) * 29, 0)
     if i > nSlots then
       b:Hide()
     elseif r then
@@ -484,8 +486,8 @@ function UI.refreshInfo()
   UI.relicMore:SetText(nShown > UI.RELICS_SHOWN and ("+" .. (nShown - UI.RELICS_SHOWN)) or "")
   if r then UI.sep:Show() else UI.sep:Hide() end
   -- place prise à droite : fermeture, Menu, fioles, séparateur, bibelots, clé
-  local rightW = 103
-  if r then rightW = 210.5 + (nSlots - 3) * 29 + math.min(nShown, UI.RELICS_SHOWN) * 29 end
+  local rightW = 131
+  if r then rightW = 238.5 + (nSlots - 3) * 29 + math.min(nShown, UI.RELICS_SHOWN) * 29 end
   if nShown > UI.RELICS_SHOWN then rightW = rightW + 3 + (UI.relicMore:GetStringWidth() or 12) end
   -- clé, à gauche des bibelots
   local anchor = UI.relicIcons[math.max(1, UI.RELICS_SHOWN - math.min(nShown, UI.RELICS_SHOWN) + 1)]
@@ -496,7 +498,8 @@ function UI.refreshInfo()
       W.setIcon(UI.keystone.icon, ns.Art.enemies[rule.boss].icon or ns.Art.ui.map.boss, "heroic:" .. rule.boss)
       local text = rule.text
       if r.mode == "mythic" then
-        text = text .. "\n|cffd199ff" .. ns.ZoneView.wardTitle(r.zone, rule.boss) .. "|r\n" .. ns.Mythic.text
+        text = text .. "\n|cffd199ff" .. ns.ZoneView.wardTitle(r.zone, rule.boss, r.legacyBalance)
+          .. "|r\n" .. ns.Mythic.wardText(r.legacyBalance)
       end
       UI.keystone.info = { title = ns.Meta.modeName(r.mode) .. " · " .. rule.name, text = text }
       UI.keystone.count:SetText("|cffffa020" .. ns.Meta.modeName(r.mode):sub(1, 1) .. "|r")
@@ -618,6 +621,7 @@ function UI.refresh()
   screen:Show(step)
   UI.refreshInfo()
   ns.Moments.arrive(step)
+  ns.TutorialOverlay.screen()
 end
 
 -- Choix générique depuis un écran (bouton, carte, nœud de carte). Une option qui remplacerait la carte
@@ -639,6 +643,7 @@ Controller.onChange(function(kind, data)
     if UI.frame:IsShown() and UI.current == s then
       s:OnEvents(data)
       UI.refreshInfo()
+      ns.TutorialOverlay.refresh()
     else
       UI.dirty = true
     end
@@ -680,7 +685,8 @@ function UI.onShow()
   W.sound("open")
   UI.refresh()
   local title, detail, cid = Controller.recap()
-  if title and (not UI.hiddenAt or UI.openReason == "flight" or GetTime() - UI.hiddenAt >= 60) then
+  if title and not ns.TutorialOverlay.page and
+      (not UI.hiddenAt or UI.openReason == "flight" or GetTime() - UI.hiddenAt >= 60) then
     local sheet = UI.recap
     sheet.place:SetText(title)
     sheet.detail:SetText(detail)
@@ -699,6 +705,8 @@ function UI.onShow()
 end
 
 function UI.onHide()
+  ns.TutorialOverlay.helping = nil
+  ns.TutorialOverlay.hide()
   ns.Moments.hide()
   Controller.arrival = nil
   UI.hiddenAt = GetTime()
@@ -720,7 +728,7 @@ end
 -- cases à cocher et curseurs minimaux, boutons rouges.
 function UI.buildOptions()
   local p = W.dialog(UI.content, "Options")
-  p:SetSize(370, 372)
+  p:SetSize(370, 442)
   p:SetPoint("TOPRIGHT", UI.content, "TOPRIGHT", -18, -58)
   p:SetFrameLevel(UI.content:GetFrameLevel() + 100)
   p:Hide()
@@ -784,6 +792,24 @@ function UI.buildOptions()
   UI.speedValue, UI.speedMinus, UI.speedPlus, UI.speedSlider = slider("Animation speed", -222, 0.5, 3, 0.25,
     function() return opts().speed end, function(s) opts().speed = s end, function(x) return "×" .. x end)
 
+  check("Reduce tutorial motion", "reducedGuide", -274)
+  local replay = W.button(p, "Replay tutorial", 196, 28, function()
+    ns.Tutorial.restart(Controller.db())
+    if not Controller.exp() then
+      Controller.ui, Controller.ending, Controller.ended = {}, nil, nil
+    end
+    p:Hide()
+    UI.refresh()
+    if Controller.exp() then UI.flash("Tutorial scheduled for your next expedition.") end
+  end)
+  replay:SetPoint("BOTTOMLEFT", 22, 98)
+  UI.replayGuide = replay
+  local skip = W.button(p, "Skip tutorial", 120, 28, function()
+    ns.TutorialOverlay.skip()
+    p:Hide()
+  end)
+  skip:SetPoint("BOTTOMRIGHT", -22, 98)
+  UI.skipGuide = skip
   local ab = W.button(p, "Abandon expedition", 196, 28, nil, "red")
   ab:SetPoint("BOTTOMLEFT", 22, 54)
   ab:SetScript("OnClick", function(self)
@@ -811,10 +837,15 @@ function UI.buildOptions()
   ok:SetPoint("BOTTOMRIGHT", -22, 20)
 
   p:SetScript("OnShow", function()
+    ns.TutorialOverlay.hide()
+    ns.TutorialOverlay.helping = nil
+    replay:SetText(Controller.exp() and "Guide next expedition" or "Replay tutorial")
+    skip:SetShown(Controller.db().tutorial.enabled)
     for i = 1, #checks do checks[i]:Sync() end
     UI.scaleValue.Sync()
     UI.speedValue.Sync()
   end)
+  p:SetScript("OnHide", function() if UI.isShown() then ns.TutorialOverlay.refresh() end end)
 end
 
 function UI.toggleOptions()

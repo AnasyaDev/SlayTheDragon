@@ -32,10 +32,10 @@ Art.intentParts = Art.intentParts or {}
 local ZV = {}
 ns.ZoneView = ZV
 
-function ZV.wardTitle(zone, bossId)
+function ZV.wardTitle(zone, bossId, legacy)
   local m = ns.Mythic
   local title = ("Dread Ward   ·   %d Absorb\nBoss %d%% HP   ·   Elites %d%% HP"):format(
-    m.shield(zone), m.bossHealth(zone, bossId), m.elite)
+    m.shield(zone, legacy), m.bossHealth(zone, bossId, legacy), m.elite)
   local damage = m.damage[bossId]
   if damage then title = title .. ("\nBoss attacks deal %d%% damage"):format(damage) end
   return title

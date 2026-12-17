@@ -780,7 +780,7 @@ ns.Classes.druid = {
   -- PV : 65 décidés par le joueur (18/11/2026), 58 après la mesure au bot heuristic, 65 de nouveau au bot human
   -- (docs/equilibrage.md, « Druid : réglage au bot human »), 59 avec l'Absorb de Tree of Life, Cat <-> Bear hors
   -- taxe et les cartes offensives relevées (19/11/2026, « Druid : Absorb en Tree, Cat/Bear hors taxe »)
-  id = "druid", name = "Druid", order = 6, hp = 59,
+  id = "druid", name = "Druid", order = 6, hp = 54, legacyHp = 59,
   resource = { id = "wild", cap = 5, keep = true },
   deck = {
     "wrath", "wrath", "wrath",

@@ -1241,7 +1241,7 @@ test("Rogue : 35 cartes (4 de départ, 14/11/6), 10 par voie (11 en Subtlety), n
   eq(nr, 6)
   local cd = ns.Classes.rogue
   eq(#cd.deck, 10); eq(cd.resource.id, "combo"); eq(cd.resource.cap, 5); eq(cd.resource.keep, true)
-  eq(cd.startRelic, "thieves_tools"); eq(ns.Relics.thieves_tools.noPool, true); eq(cd.hp, 57)
+  eq(cd.startRelic, "thieves_tools"); eq(ns.Relics.thieves_tools.noPool, true); eq(cd.hp, 62)
   local nSS, nFeint = 0, 0
   for _, id in ipairs(cd.deck) do
     if id == "sinister_strike" then nSS = nSS + 1 elseif id == "feint" then nFeint = nFeint + 1 end
@@ -1686,9 +1686,9 @@ test("Mage : 34 cartes conformes à la fiche (coût, type, voie, école, rareté
   eq(paths.start, 4); eq(paths.fire, 10); eq(paths.frost, 10); eq(paths.arcane, 10)
 end)
 
-test("Mage : définition (42 PV, Charges 0 à 4 gardées, deck de départ, Apprentice's Wand), 6 bibelots avec niveau, Interrupt et Last Breath", function()
+test("Mage : définition (43 PV, Charges 0 à 4 gardées, deck de départ, Apprentice's Wand), 6 bibelots avec niveau, Interrupt et Last Breath", function()
   local cd = ns.Classes.mage
-  eq(cd.hp, 42); eq(cd.resource.id, "arcane"); eq(cd.resource.cap, 4); eq(cd.resource.keep, true)
+  eq(cd.hp, 43); eq(cd.resource.id, "arcane"); eq(cd.resource.cap, 4); eq(cd.resource.keep, true)
   eq(cd.startRelic, "apprentice_wand"); eq(ns.Relics.apprentice_wand.noPool, true); eq(cd.survival, "control")
   local cnt = {}
   for _, id in ipairs(cd.deck) do cnt[id] = (cnt[id] or 0) + 1 end

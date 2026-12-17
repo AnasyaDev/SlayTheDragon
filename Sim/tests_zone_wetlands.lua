@@ -522,19 +522,85 @@ return function(T)
     eq(c.player.mana, Combat.BASE_MANA + 1)
   end)
 
-  test("Gryphon Master : case posée dans les zones une fois débloquée (tier 3), vol et repos", function()
-    local exp = newExp({ unlocks = { level = 7, common = 3, won = {} } })
-    local id
-    for _, n in ipairs(exp.map.nodes) do if n.kind == "gryphon_master" then id = n.id end end
-    assert(id, "case posée")
-    local none = newExp({ unlocks = { level = 7, common = 2, won = {} } })
-    for _, n in ipairs(none.map.nodes) do assert(n.kind ~= "gryphon_master", "pas avant le tier 3") end
+  test("Gryphon Master : case rare (une carte sur trois environ) une fois débloquée (tier 3), vol et repos", function()
+    local function gryphon(exp)
+      for _, n in ipairs(exp.map.nodes) do if n.kind == "gryphon_master" then return n.id end end
+    end
+    local exp, with = nil, 0
+    for seed = 1, 60 do
+      local e = newExp({ seed = seed, unlocks = { level = 7, common = 3, won = {} } })
+      local id = gryphon(e)
+      if id then
+        e.node = id
+        local floor = e.map.nodes[id].floor
+        assert(floor >= 2 and floor <= 5, "vol trop proche du boss")
+        assert(X.EFFECTS.skipFloors.check(e, { "skipFloors", 1 }))
+        with = with + 1
+        exp = exp or e
+      end
+    end
+    assert(with >= 10 and with <= 32, "une carte sur trois environ : " .. with .. " sur 60")
+    assert(exp, "case posée")
+    for seed = 1, 10 do
+      local none = newExp({ seed = seed, unlocks = { level = 7, common = 2, won = {} } })
+      assert(not gryphon(none), "pas avant le tier 3")
+    end
     for _, ev in ipairs(X.eventPool(exp)) do assert(ev ~= "gryphon_master", "jamais tirée au hasard") end
-    exp.node, exp.phase = exp.map.start[1], "map"
+    exp.node, exp.phase = gryphon(exp), "map"
+    exp.floor = exp.map.nodes[exp.node].floor
     exp.gold = 50
     X.openEvent(exp, "gryphon_master")
+    local rest = ns.Util.copy(exp)
+    rest.hp = 1
+    assert(X.act(rest, { "choose", 2 }))
+    eq(rest.gold, 50); eq(rest.skip, nil); assert(rest.hp > 1)
     assert(X.act(exp, { "choose", 1 }))
     eq(exp.gold, 20); eq(exp.skip, 1)
+    -- vol : toutes les cases deux étapes plus loin, reliées ou non au chemin
+    local target = exp.floor + 2
+    local all = {}
+    for _, n in ipairs(exp.map.nodes) do if n.floor == target then all[#all + 1] = n.id end end
+    table.sort(all)
+    if exp.phase ~= "map" then X.act(exp, { "leave" }) end
+    eq(exp.phase, "map")
+    local nx = X.nextNodes(exp)
+    eq(table.concat(nx, ","), table.concat(all, ","))
+    local far = all[#all]
+    assert(X.act(exp, { "path", far }))
+    eq(exp.node, far); eq(exp.skip, nil)
+  end)
+
+  test("Gryphon Master : relecture 0.4.0 et nouvelles destinations non reliées", function()
+    local function record(seed)
+      local opts = { seed = seed, class = "priest", zone = "wetlands",
+        unlocks = { level = 7, common = 3, won = {} } }
+      return ns.Record.begin({}, X.new(opts), opts)
+    end
+    -- Carte de référence de la 0.4.0, case du sixième étage retirée depuis.
+    local late = record(6)
+    late.start.gryphonRoutes = nil
+    local old = ns.Record.newExp(late)
+    eq(old.map.nodes[15].kind, "gryphon_master")
+    eq(old.map.nodes[15].floor, 6)
+    local rec = record(10)
+    assert(rec.start.gryphonRoutes)
+    local current = ns.Record.newExp(rec)
+    rec.start.gryphonRoutes = nil
+    old = ns.Record.newExp(rec)
+    for _, e in ipairs({ old, current }) do
+      eq(e.map.nodes[3].kind, "gryphon_master")
+      e.node, e.floor, e.gold = 3, 2, 30
+      X.openEvent(e, "gryphon_master")
+      eq(X.eventOptions(e)[1].outcome:find("any path", 1, true) ~= nil, e == current)
+      assert(X.act(e, { "choose", 1 }))
+      assert(X.act(e, { "leave" }))
+    end
+    eq(table.concat(X.nextNodes(old), ","), "9")
+    eq(table.concat(X.nextNodes(current), ","), "9,10,11")
+    assert(not X.act(old, { "path", 11 }))
+    local resumed = ns.Util.copy(current)
+    assert(X.act(resumed, { "path", 11 }))
+    eq(resumed.node, 11); eq(resumed.skip, nil)
   end)
 
   test("simulation : une expédition complète des Wetlands (bot heuristique) se termine", function()

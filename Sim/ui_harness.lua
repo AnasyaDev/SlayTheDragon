@@ -836,7 +836,7 @@ local GLOBALS_TO_CLEAR = { "SlayTheDragonFrame", "SlayTheDragonMinimapButton", "
   "SLASH_SLAYTHEDRAGON2", "SlayTheDragonDB" }
 
 -- Installe un client neuf et charge l'addon. db = contenu de SlayTheDragonDB lu « sur disque ».
-function H.boot(db)
+function H.boot(db, onboarding)
   for _, g in ipairs(GLOBALS_TO_CLEAR) do _G[g] = nil end
   H.now = 0
   H.timers = {}
@@ -941,6 +941,8 @@ function H.boot(db)
   H.setup(ns)
   H.fire("ADDON_LOADED", "OtherAddon", false)
   H.fire("ADDON_LOADED", ADDON, false)
+  -- Les scénarios historiques jouent sans guide. ui_tutorial teste aussi le premier lancement.
+  if not onboarding then ns.Tutorial.skip(ns.Persist.db) end
   H.fire("PLAYER_LOGIN")
   H.fire("PLAYER_ENTERING_WORLD", true, false)
   H.advance(3)
@@ -13918,6 +13920,8 @@ do
   dofile(root .. "/Sim/ui_bosses.lua")(tests)
   dofile(root .. "/Sim/ui_roads.lua")(tests)
   dofile(root .. "/Sim/ui_weather.lua")(tests)
+  tests.Frame = Frame
+  dofile(root .. "/Sim/ui_tutorial.lua")(tests)
   dofile(root .. "/Sim/ui_defeat.lua")(tests)
   dofile(root .. "/Sim/ui_mythic.lua")(tests)
 end

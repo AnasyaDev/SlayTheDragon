@@ -130,8 +130,8 @@ function R.begin(db, exp, xopts, info)
   for i = 1, #list do if type(list[i]) == "table" then list[i].live = nil end end
   while #list >= R.MAX do table.remove(list, 1) end
   info = info or {}
-  local start = { bosses = exp.bosses, journeys = exp.journeys, roads = exp.roads,
-    weatherStories = exp.weatherStories }
+  local start = { bosses = exp.bosses, journeys = exp.journeys, roads = exp.roads, tutorialFight = exp.tutorialFight,
+    weatherStories = exp.weatherStories, gryphonRoutes = exp.gryphonRoutes, progression = exp.progression }
   for _, k in ipairs({ "seed", "class", "zone", "lastZone", "key", "mode", "unlocks", "flags", "epic", "path", "quest" }) do
     if xopts[k] ~= nil then start[k] = U.copy(xopts[k]) end
   end
@@ -204,6 +204,8 @@ function R.newExp(rec, extra)
   o.journeys = o.journeys == true
   o.roads = o.roads == true
   o.weatherStories = o.weatherStories == true
+  o.gryphonRoutes = o.gryphonRoutes == true
+  o.progression = o.progression == true
   o.bosses = o.bosses or "classic"
   extra = extra or {}
   o.quiet, o.stats = extra.quiet and true or false, extra.stats

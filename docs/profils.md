@@ -255,6 +255,20 @@ La zone est tirée au départ. Les 74 campagnes restantes ont pris fin avant la 
 
 Pour contrôler chaque branche, un essai séparé a imposé successivement les trois réponses de chaque zone en Normal, Héroïque et Mythique avec le Guerrier. Les 63 parcours limités à une zone, gagnés ou perdus, ont reproduit les mêmes choix et résultats sur 5 834 actions et 326 points de contrôle. Ce test vérifie la relecture. Pour comparer la puissance des réponses, il faudra les imposer sur des états de départ identiques et plusieurs séries de graines.
 
+## Comparer une voie avec et sans légendaire
+
+Avec `--without`, chaque spécialisation sélectionnée reçoit une ligne de référence `none_<spec>`.
+Le filtre `--only` accepte une voie, une classe ou plusieurs identifiants séparés par des virgules.
+Pour comparer les victoires, lire les résultats par voie dans le CSV. Le total inclut aussi les témoins.
+
+```sh
+python3 tools/profiles.py mythic --only legion_call --without --seed 944 --runs 35 --output reports/demonology.csv
+python3 tools/test_profiles.py
+```
+
+La première commande simule `legion_call` et `none_demonology` sur les mêmes 35 graines. La Griffe et le Croc
+partagent un seul témoin `none_feral`. La Lune utilise `none_balance`.
+
 ## Reproduire les mesures actuelles
 
 Lancer les séries successivement à la racine de l'addon. `tools/profiles.py` produit un CSV par profil. Chaque ligne donne le profil, la graine de série, le groupe de boss, le talent retiré le cas échéant, la classe, la voie, la mesure, son identifiant et son total. Les tirages suivent `Sim/sim.lua`, avec la graine effective égale à la graine de série multipliée par 1 000 003 plus le numéro de la tentative à partir de 1.

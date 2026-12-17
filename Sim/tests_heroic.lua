@@ -30,7 +30,14 @@ for _, zone in ipairs(ns.Zone.ORDER) do
   local c = boss(zone, "heroic")
   local n = boss(zone, "normal")
   check(c.zs.heroic.uid == c.enemies[1].uid, zone)
-  check(not (n.zs and n.zs.heroic) and n.enemies[1].hp == c.enemies[1].hp, zone .. " normal")
+  check(not (n.zs and n.zs.heroic), zone .. " normal")
+  if ns.Zone.order(zone) <= 3 then
+    check(n.enemies[1].hp == c.enemies[1].hp, zone .. " mêmes PV en début de campagne")
+  else
+    check(n.enemies[1].hp < c.enemies[1].hp, zone .. " boss renforcé")
+    check(C.calcDamage(n, n.enemies[1], n.player, 20) < C.calcDamage(c, c.enemies[1], c.player, 20),
+      zone .. " coups renforcés")
+  end
   local elite = boss(zone, "heroic", "elite")
   check(not (elite.zs and elite.zs.heroic), zone .. " elite")
   check(#M.keyRelics("warlock", zone) == 3, zone .. " relics")

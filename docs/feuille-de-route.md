@@ -6,6 +6,10 @@ Ce document suit le développement à partir du 15 décembre 2026. Pour chaque l
 
 ## Ordre de travail
 
+Le [suivi des onze profils de progression](progression.md) couvre les trois difficultés, les gains entre paliers et la première victoire sur un compte en progression. Les mesures plus anciennes restent dans [les profils de référence](profils.md).
+
+La [validation du 17 décembre](progression.md#validation-du-17-décembre-2026) donne 21 moyennes sur 28 dans les cibles et 14 écarts sur 28 au plus à 12 points. La prochaine passe devra observer les premiers départs du Guerrier et du Mage, rapprocher les classes à 24 points sans légendaire et revoir les rencontres de Stranglethorn en Mythique à 6 et 12 points avec légendaire.
+
 | Priorité | Lot | État | Critère de sortie |
 |---|---|---|---|
 | 1 | Une histoire et une légendaire pour chacune des sept classes | Implémenté, à valider en jeu | Chaque classe peut ouvrir seule l’héroïque, sur un compte neuf, après trois chapitres. |
@@ -21,6 +25,18 @@ Ce document suit le développement à partir du 15 décembre 2026. Pour chaque l
 | 11 | Équilibrage après le Mythique | [Cartes et bibelots](audit-cartes.md) et [talents](audit-talents.md) | Rejouer les profils à graines constantes et vérifier les voies extrêmes sur une autre série. |
 | 12 | Chemins secrets | [Trois passages](chemins-secrets.md) et [quatre reliques](reliques-legendaires.md) | Conserver le combat d'origine si le gardien est refusé. Gagner une seule relique légendaire par campagne. |
 | 13 | Diversité locale | [Sept phénomènes et 42 groupes supplémentaires](chemins-secrets.md#diversité-des-combats) | Vérifier les intentions, les défenses de groupe et les rencontres sans répétition sur chaque difficulté. |
+
+## Lot 16 — Première expédition guidée
+
+- [Tutoriel d’Anazdormi](tutoriel.md) intégré au jeu. Les sept classes restent disponibles. La première rencontre permet de jouer une attaque, de se défendre et d’essayer la mécanique de classe avant la riposte.
+- Les leçons des autres classes et les découvertes se déclenchent au fil des expéditions. Le bouton « ? » reste accessible après avoir passé le guide. Les anciens comptes gardent la main sur le déclenchement.
+- Les essais hors jeu couvrent les sept classes sur 24 graines chacune, les clics, les reprises et le bilan de défaite. À valider dans Forever, le portrait, les mouvements, les polices et la durée de lecture sur un vrai trajet.
+
+## Correctifs du 16 décembre 2026
+
+- [Maître des griffons](zones/wetlands.md) — Sur les nouvelles expéditions, le vol peut rejoindre toutes les branches deux étapes plus loin. La case apparaît uniquement aux étapes 2 à 5. Aucune des 1 092 apparitions sur 3 500 cartes testées ne bloque le vol pour cause de proximité du boss.
+- Les règles de placement et de vol restent celles de la version 0.4.0 pour les expéditions sans marqueur de version du griffon. Les 40 enregistrements témoins de cette version se rejouent sans divergence.
+- [Comparaison des légendaires](profils.md#comparer-une-voie-avec-et-sans-légendaire) — Le filtre par voie ajoute le témoin de la bonne spécialisation quand `--without` est demandé.
 
 ## Lot 15 — Les histoires des phénomènes
 

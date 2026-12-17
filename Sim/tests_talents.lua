@@ -305,9 +305,9 @@ test("arbre du Warrior : 13 nœuds, 24 points, 4 rangées, un Specialization, or
   -- génériques : mêmes noms
   for _, id in ipairs({ "toughness", "provisions", "field_medic", "veterans_arsenal" }) do assert(t.byId[id], id) end
   eq(t.byId.toughness.text[3], ("+%d max HP."):format(3 * WT.hp))
-  eq(t.byId.battle_ready.text[2], "Start of combat: +2 Rage.")
+  eq(t.byId.battle_ready.text[2], "Start of combat: +2 Rage and 4 Absorb.")
   eq(t.byId.specialization.byChoice.arms.text, "Sundered enemies take 50% more damage instead of 25%.")
-  eq(t.byId.field_medic.text[1], "Moving to the next zone heals 65% of max HP instead of 50%.")
+  eq(t.byId.field_medic.text[1], "Heal 65% of max HP between zones. First legendary spell each fight: heal 8. Excess becomes Absorb.")
   -- textes : anglais simple, une phrase qui finit par un point
   for _, n in ipairs(t.nodes) do
     local list = n.choices and {} or n.text
@@ -446,7 +446,7 @@ test("Veteran's Arsenal : une épique au choix parmi 2 (rang 1) puis 3 (rang 2) 
   local TC = ns.TalentCommon
   eq(TC.ARSENAL_OFFER[1], 2); eq(TC.ARSENAL_OFFER[2], 3)
   eq(ns.Talent.rankText("warrior", "veterans_arsenal", 2),
-    "Start each expedition with one of 3 random Epic cards of zones you have beaten.")
+    "Choose 1 of 3 Epics at +2 from beaten zones. With an Epic and a legendary, gain 1 mana on turn 1.")
   local none = wexp({ veterans_arsenal = 1 })
   eq(none.phase, "map", "aucune zone battue : pas de choix")
   eq(none.talentEpics, nil)
@@ -459,6 +459,7 @@ test("Veteran's Arsenal : une épique au choix parmi 2 (rang 1) puis 3 (rang 2) 
   assert(X.act(e, { "talentEpic", 2 }))
   eq(e.phase, "map"); eq(e.talentEpics, nil); eq(X.epicCount(e), 1); eq(e.deck[#e.deck].id, id)
   eq(e.stats.cardsAdded, 0); assert(e.epicTaken[id])
+  eq(ns.Card.level(e.deck[#e.deck]), 0, "rang 1")
   -- tirage : 2 puis 3 épiques distinctes parmi les 7 proposables (zones=7), même graine = même offre ; un seul
   -- choix ; puis le bibelot au départ
   local pool = {}
@@ -483,6 +484,7 @@ test("Veteran's Arsenal : une épique au choix parmi 2 (rang 1) puis 3 (rang 2) 
   local two = wexp({ veterans_arsenal = 2 }, nil, { zones = 3 })
   eq(two.talentEpicsLeft, 1); eq(#two.talentEpics, 3); assert(two.startRelics)
   assert(X.act(two, { "talentEpic", 1 }))
+  eq(ns.Card.level(two.deck[#two.deck]), 2, "rang 2")
   eq(two.phase, "start", "bibelot de départ ensuite"); eq(two.talentEpics, nil); eq(X.epicCount(two), 1)
   assert(X.act(two, { "skipStartRelic" })); eq(two.phase, "map")
   -- refus
