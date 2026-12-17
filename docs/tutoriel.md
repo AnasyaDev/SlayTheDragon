@@ -4,8 +4,8 @@ Anazdormi, jeune dragonne de bronze, accompagne le joueur depuis le choix de cla
 
 ## Essayer dans Forever
 
-- Sur un compte neuf, ouvrir `/slay` ou prendre un vol. Cliquer sur **Guide me** puis sur un portrait.
-- Sur un compte déjà utilisé, ouvrir **Menu → Replay tutorial**. En cours de partie, **Guide next expedition** programme le tutoriel pour la prochaine expédition. Finir la partie courante normalement.
+- Ouvrir `/slay` ou prendre un vol. Le guide accueille aussi les anciens comptes à la prochaine sélection de classe. Cliquer sur **Guide me** puis sur un portrait.
+- Une expédition déjà en cours continue normalement. Pour relancer le guide manuellement, ouvrir **Menu → Replay tutorial**. En cours de partie, **Guide next expedition** le programme pour la prochaine expédition.
 - Choisir le mode Normal sans légendaire pour la rencontre guidée. Les difficultés avancées et les voies équipées conservent leurs rencontres et leurs tirages.
 - **Skip tutorial** coupe le guidage du compte, y compris les futures découvertes. Dans le menu, **Replay tutorial** relance aussi les leçons de classe et les découvertes. La progression du jeu est conservée.
 - **?** explique l’écran courant à la demande. **Close** rend la main au parcours en cours. **Reduce tutorial motion** désactive les mouvements du guide, **Fast mode** produit le même effet.
@@ -42,7 +42,7 @@ Feu de camp, marchand, élite, potion, boss, quête, phénomène, passage secret
 
 ## Organisation
 
-- `Core/Tutorial.lua` conserve l’étape, les exercices et les découvertes dans `SlayTheDragonDB.tutorial`. L’état ne contient aucune référence à l’interface. Les comptes existants qui ont déjà joué commencent sans guidage automatique.
+- `Core/Tutorial.lua` conserve l’étape, les exercices et les découvertes dans `SlayTheDragonDB.tutorial`. L’état ne contient aucune référence à l’interface. La 0.5.0 confondait les anciens comptes désactivés automatiquement et les refus explicites. La 0.5.1 leur propose le guide une fois. Le champ `skipped` mémorise désormais les refus. Les leçons commencées ou terminées conservent leur état.
 - `Data/Tutorial.lua` contient l’adversaire, les dialogues, l’enchaînement et l’aide. `Data/TutorialClasses.lua` décrit les mains et les exercices. Le crochet de début de combat réordonne les cartes déjà présentes.
 - `Core/Save.lua`, `Core/Expedition.lua` et `Core/Record.lua` transmettent et enregistrent le type du premier combat, `intro` ou `class`. L’action `skipTutorial` annule cette préparation avant l’entrée en combat. Le rejeu suit le même historique.
 - `UI/Controller.lua` informe le guide après acceptation de l’action. `UI/TutorialOverlay.lua` calcule le rectangle des éléments dans le repère du plateau, anime la transition sur 320 ms et pose quatre voiles à 75 %. Le jeu garde la gestion des clics et du ciblage.

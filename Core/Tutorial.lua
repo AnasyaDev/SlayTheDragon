@@ -8,15 +8,17 @@ local function fresh()
   return { enabled = true, phase = "welcome", classes = {}, seen = {} }
 end
 
+function T.restart(db)
+  db.tutorial = fresh()
+  if db.current then db.tutorial.pending, db.tutorial.phase = true, nil end
+end
+
 function T.init(db)
-  if type(db.tutorial) ~= "table" then
-    local m = db.meta
-    local veteran = db.current or m.runs > 0 or next(m.zones) or next(m.quests) or #db.journal > 0 or #db.records > 0
-    for _, cs in pairs(m.classes) do
-      if (cs.xp or 0) > 0 or (cs.runs or 0) > 0 then veteran = true end
-    end
-    db.tutorial = fresh()
-    if veteran then db.tutorial.enabled, db.tutorial.phase = false, nil end
+  -- En 0.5.0, les anciens comptes et les refus explicites avaient le même
+  -- état. Proposer le guide une fois à ces comptes, puis respecter le refus.
+  local previous = db.tutorial
+  if type(previous) ~= "table" or (previous.enabled == false and not previous.skipped) then
+    T.restart(db)
   end
   local s = db.tutorial
   if type(s.classes) ~= "table" then s.classes = {} end
@@ -24,14 +26,9 @@ function T.init(db)
   return s
 end
 
-function T.restart(db)
-  db.tutorial = fresh()
-  if db.current then db.tutorial.pending, db.tutorial.phase = true, nil end
-end
-
 function T.skip(db)
   if db.current and db.current.tutorialFight then ns.Save.act(db, { "skipTutorial" }) end
-  db.tutorial = { enabled = false, classes = {}, seen = {} }
+  db.tutorial = { enabled = false, skipped = true, classes = {}, seen = {} }
 end
 
 local function active(db)

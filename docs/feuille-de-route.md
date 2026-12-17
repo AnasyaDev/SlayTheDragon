@@ -29,7 +29,7 @@ La [validation du 17 décembre](progression.md#validation-du-17-décembre-2026) 
 ## Lot 16 — Première expédition guidée
 
 - [Tutoriel d’Anazdormi](tutoriel.md) intégré au jeu. Les sept classes restent disponibles. La première rencontre permet de jouer une attaque, de se défendre et d’essayer la mécanique de classe avant la riposte.
-- Les leçons des autres classes et les découvertes se déclenchent au fil des expéditions. Le bouton « ? » reste accessible après avoir passé le guide. Les anciens comptes gardent la main sur le déclenchement.
+- Les leçons des autres classes et les découvertes se déclenchent au fil des expéditions. Le bouton « ? » reste accessible après avoir passé le guide. Dès la 0.5.1, les anciens comptes rencontrent aussi Anazdormi au prochain choix de classe. Le refus reste enregistré.
 - Les essais hors jeu couvrent les sept classes sur 24 graines chacune, les clics, les reprises et le bilan de défaite. À valider dans Forever, le portrait, les mouvements, les polices et la durée de lecture sur un vrai trajet.
 
 ## Correctifs du 16 décembre 2026

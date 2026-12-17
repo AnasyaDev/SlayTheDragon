@@ -189,7 +189,20 @@ return function(T)
   old.tutorial = nil
   ns = H.boot(old, true)
   H.slash("")
-  check("Ancien compte sans intervention automatique", not ns.TutorialOverlay.page and ns.UI.helpButton:IsVisible())
+  H.settle()
+  check("Accueil automatique sur un ancien compte", ns.TutorialOverlay.page.key == "welcome"
+    and ns.TutorialOverlay.guide.skip:IsVisible())
+  old.tutorial = { enabled = false, classes = {}, seen = {} }
+  ns = H.boot(old, true)
+  H.slash("")
+  H.settle()
+  check("Accueil des comptes désactivés en 0.5.0", ns.TutorialOverlay.page.key == "welcome")
+  H.click(ns.TutorialOverlay.guide.skip)
+  ns = H.boot(ns.Save.copy(ns.Controller.db()), true)
+  H.slash("")
+  H.settle()
+  check("Refus conservé après reconnexion", not ns.TutorialOverlay.page and ns.UI.helpButton:IsVisible()
+    and not ns.Controller.db().tutorial.enabled)
   -- Découvertes sur les écrans réels. Seul le type de la case de départ
   -- est forcé pour tester chaque scène sans dépendre de la génération.
   local function discovery(key)

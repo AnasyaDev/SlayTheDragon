@@ -147,12 +147,43 @@ act(db, "endTurn")
 page(db,"combat","observe")
 T.skip(db)
 check(not db.tutorial.enabled and e.combat.round == 2, "passer en cours de jeu")
-local old = S.new()
-old.meta.runs = 1
-check(not T.init(old).enabled, "compte expérimenté")
-local inFlight = S.new()
-S.start(inFlight, {class="druid", seed=7})
-check(not T.init(inFlight).enabled, "conservation d'une partie existante")
+local function veteran(disabled)
+  local account = S.new()
+  account.meta.runs = 42
+  if disabled then account.tutorial = { enabled = false, classes = {}, seen = {} } end
+  return account
+end
+
+for _, disabled in ipairs({false, true}) do
+  local old = veteran(disabled)
+  check(T.init(old).enabled and old.meta.runs == 42, "accueil du compte expérimenté")
+  page(old, "start", "welcome")
+  T.advance(old)
+  check(T.init(S.copy(old)).phase == "classes", "pas de retour à l'accueil en cours de leçon")
+  T.skip(old)
+  local saved = S.copy(old)
+  check(not T.init(saved).enabled and not T.view(saved, {kind="start"}), "refus mémorisé")
+  T.restart(saved)
+  check(T.init(S.copy(saved)).phase == "welcome", "rejeu volontaire après refus")
+
+  local inFlight = veteran(disabled)
+  local run = assert(S.start(inFlight, {class="druid", seed=7}))
+  check(T.init(inFlight).pending and inFlight.current == run and not run.tutorialFight,
+    "conservation d'une partie existante")
+  check(not T.view(inFlight, {kind="map", quest=true}), "aucune découverte en attente")
+  local resumed = S.copy(inFlight)
+  check(T.init(resumed).pending, "report après reconnexion")
+  local result, record = S.abandon(resumed)
+  T.finished(resumed, record, result)
+  page(resumed, "start", "welcome")
+  T.skip(inFlight)
+  check(not T.init(S.copy(inFlight)).enabled, "annulation du guide différé")
+end
+
+local done = S.new()
+done.tutorial = { enabled = true, classes = { mage = true }, seen = { boss = true } }
+local kept = T.init(done)
+check(kept.classes.mage and kept.seen.boss and not T.view(done, {kind="start"}), "guide terminé conservé")
 
 for _, row in ipairs({
   {"camp","campfire"}, {"merchant","merchant"}, {"elite","combat"}, {"boss","combat"},

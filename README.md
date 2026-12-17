@@ -17,7 +17,9 @@ In development. Everything described below is playable, but numbers, cards and s
 
 ### First expedition
 
-Anazdormi, a bronze whelp, guides new players through class selection, Westfall, a first turn and the choice to take or skip a card. You can play the highlighted cards directly. Landing saves your place. Each class has its own short lesson, and new systems are introduced as you encounter them.
+Anazdormi, a bronze whelp, guides you through class selection, Westfall, a first turn and the choice to take or skip a card. You can play the highlighted cards directly. Landing saves your place. Each class has its own short lesson, and new systems are introduced as you encounter them.
+
+Returning players also meet Anazdormi at their next class selection. An active expedition continues uninterrupted. Version 0.5.0 stored automatic and manual skips the same way, so you may see the welcome once more after updating. **Skip tutorial** now remembers your choice across sessions.
 
 Use **?** for help on the current screen, even after **Skip tutorial**. Returning players can start the guide from **Menu → Replay tutorial**. During a run, **Guide next expedition** schedules it without ending your current game. **Reduce tutorial motion** and **Fast mode** both turn off the moving highlights.
 
